@@ -1,0 +1,220 @@
+// コースと物理。描画には依存しない（ブラウザと Node の両方で動く）
+(function (root) {
+  'use strict';
+
+  // ---- 調整値（単位: タイル、秒） ----
+  const C = {
+    DT: 1 / 120,
+    ROWS: 4,
+    JOG: 6.5, RUN: 10, BRAKE: 3, MAX: 17,
+    BOARD_JOG: 12, BOARD_RUN: 15.5, BOARD_BOOST: 17, BOARD_ACCEL: 20,   // スケボー
+    ACCEL: 14, DECEL: 20,
+    OVER_GROUND: 3, OVER_AIR: 0.8,   // 最高速を超えた分の減り方
+    SLOW: 3.5, SLOW_DECEL: 45, SLOW_LAND: 6, SLOW_JUMP: 0.75,
+    BOOST: 15,
+    G: 33, JUMP: 10.3, CUT: 0.45, PAD: 17,
+    ZG: 5.5, ZA: 3.8,
+    HOP: 1.5, HOP_BEFORE: 0.1, HOP_AFTER: 0.08,  // 着地の瞬間のジャンプで加速
+    COYOTE: 0.07,
+    HURDLE_H: 0.65, STUN: 0.55,
+    RESPAWN: 0.3,
+    LIMIT: 48,          // 電車が終点に着く時間
+    TRAIN_START: -16,
+  };
+
+  // ---- コース ----
+  // .床  g減速  >加速  Hハードル  _穴  ^ジャンプ台  Sスケボー
+  // スケボーはジャンプすると乗り捨てる。S から次の駅までは、横移動だけでも抜けられるように組む
+  // 各ブロックは 奥→手前 の4行。'|' は駅
+  const flat = n => Array(4).fill('.'.repeat(n));
+  const all = s => Array(4).fill(s);
+  const BLOCKS = [
+    // 1: ハードル
+    flat(16),
+    ['H.......', 'H.......', '........', '........'],
+    ['........', '........', 'H.......', 'H.......'],
+    all('......H.......'),
+    all('H......H......H.........'),
+    '|',
+    // 2: 減速と加速
+    ['..gggggggg..', '..gggggggg..', '............', '............'],
+    ['..gggggggg....', '..............', '..gggggggg....', '..gggggggg....'],
+    ['............', '............', '............', '..>>........'],
+    ['....gggggg......', '....gggggg......', '....gggggg......', '..........H.....'],
+    ['..>>............', '........H.......', '........H.......', '........H.......'],
+    ['........', '........', '...S....', '........'],
+    all('..gggggggggggg....'),
+    ['..H...gggggggggg....H.....', '..H...gggggggggg....H.....', '......gggg.H........H.....', '......gggg.H..............'],
+    '|',
+    // 3: 穴
+    ['....___.....', '....___.....', '............', '............'],
+    all('....___.........'),
+    ['...____.....', '...____.....', '...____.....', '...gggg.....'],
+    ['>>..............', '......____......', '......____......', '......____..H...'],
+    all('..___.....___......'),
+    '|',
+    // 4: ジャンプ台
+    ['............', '............', '....^.......', '............'],
+    ['..H.............', '..H.............', '...^..______....', '..H...gggggg....'],
+    ['....______......', '..^.______......', '....______......', '....gggggggg....'],
+    ['>>....^...________....', '..........________....', '....gggggggggggggg....', '....gggggggggggggg....'],
+    '|',
+    // 5: 総合
+    ['....H.....H.....', '..>>....gggg....', '....H.....H.....', '..gg....>>......'],
+    all('...___....H......'),
+    ['..gggggggggg....', '..H...H...H.....', '..gggggggggg....', '>>....gggg......'],
+    ['....____..^.______....', '....____....______....', '..^.____....gggggg....', '....gggg....gggggg....'],
+    all('...H......___......H......'),
+    ['........', '....S...', '........', '........'],
+    ['......ggggggH...', '............H...', '...H..gggggg....', '...H..gggggg....'],
+    ['>>....>>....>>......', '....H.....H.........', '....gggggggg........', '....gggggggg........'],
+  ];
+
+  function buildCourse(blocks) {
+    const rows = ['', '', '', ''];   // rows[0] が手前
+    const stations = [];
+    for (const b of blocks) {
+      if (b === '|') { stations.push(rows[0].length); continue; }
+      if (b.length !== 4 || b.some(r => r.length !== b[0].length)) throw new Error('block size: ' + b.join('/'));
+      for (let r = 0; r < 4; r++) rows[r] += b[3 - r];
+    }
+    return { rows, stations, length: rows[0].length };
+  }
+  const course = buildCourse(BLOCKS);
+
+  const cell = (c, r) => (c < 0 || c >= course.length || r < 0 || r > 3) ? '.' : course.rows[r][c];
+  const rowOf = z => Math.max(0, Math.min(3, Math.floor(z)));
+  const tileAt = (x, z) => cell(Math.floor(x), rowOf(z));
+  const isPit = (x, z) => tileAt(x - 0.25, z) === '_' && tileAt(x, z) === '_' && tileAt(x + 0.25, z) === '_';
+
+  function newState() {
+    return {
+      t: 0, x: 2, y: 0, z: 1.5, vx: 0, vy: 0,
+      ground: true, air: 0, landT: 9, coy: 0, buf: 9, early: false, cut: false,
+      chain: 0, board: false, got: [], stun: 0, fall: false, wait: 0, hit: [], station: 0, finish: 0,
+    };
+  }
+  const clone = s => Object.assign({}, s, { hit: s.hit.slice(), got: s.got.slice() });
+
+  const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
+
+  // 転倒・落下でスケボーを失う
+  function drop(s, ev) { if (s.board) { s.board = false; ev.push('drop'); } }
+
+  // i: {dx, dz, jump(押下中), press(押した瞬間)}  ev: 起きたことの配列
+  function step(s, i, ev) {
+    const dt = C.DT;
+    s.t += dt;
+
+    if (s.wait > 0) { s.wait -= dt; return; }
+
+    if (s.fall) {
+      s.vy -= C.G * dt; s.y += s.vy * dt;
+      if (isPit(s.x + 0.3, s.z)) s.x += Math.min(s.vx, 4) * dt;
+      if (s.y < -4) {
+        let c = Math.floor(s.x);
+        const r = rowOf(s.z);
+        while (cell(c, r) === '_') c++;
+        s.x = c + 0.5; s.y = 0; s.vx = 3; s.vy = 0;
+        s.fall = false; s.ground = true; s.landT = 9; s.buf = 9; s.chain = 0; s.wait = C.RESPAWN;
+        ev.push('respawn');
+      }
+      return;
+    }
+
+    const stunned = s.stun > 0;
+    if (stunned) s.stun -= dt;
+    const dx = stunned ? 0 : i.dx, dz = stunned ? 0 : i.dz;
+
+    // 先行入力。空中で早く押しすぎると着地加速は付かない（連打対策）
+    s.buf += dt;
+    if (i.press && !stunned) {
+      if (!s.ground && s.coy <= 0 && s.buf < s.air) s.early = true;
+      s.buf = 0;
+    }
+
+    // 速度
+    const here = tileAt(s.x, s.z);
+    const slow = s.ground && here === 'g' && !s.board;
+    if (stunned) s.vx = toward(s.vx, 1.5, 12 * dt);
+    else if (slow) s.vx = toward(s.vx, C.SLOW, (s.vx > C.SLOW ? C.SLOW_DECEL : C.ACCEL) * dt);
+    else {
+      const top = s.board ? C.BOARD_RUN : C.RUN;
+      const target = dx > 0 ? top : dx < 0 ? C.BRAKE : s.board ? C.BOARD_JOG : C.JOG;
+      let a = s.vx < target ? (s.board ? C.BOARD_ACCEL : C.ACCEL) : C.DECEL;
+      if (s.vx > top && dx >= 0) a = s.ground ? C.OVER_GROUND : C.OVER_AIR;
+      if (!s.ground && s.vx < target) a *= 0.5;
+      s.vx = toward(s.vx, target, a * dt);
+    }
+
+    s.x += s.vx * dt;
+    s.z = Math.max(0.2, Math.min(3.8, s.z + dz * (s.ground ? C.ZG : C.ZA) * dt));
+
+    // 上下
+    if (s.ground) {
+      s.landT += dt;
+      if (s.landT > 0.2) s.chain = 0;
+      if (isPit(s.x, s.z)) { s.ground = false; s.air = 0; s.vy = 0; s.coy = C.COYOTE; s.cut = true; s.early = false; }
+    }
+    if (!s.ground) {
+      s.air += dt; s.coy -= dt;
+      if (!s.cut && s.vy > 0 && !i.jump) { s.vy *= C.CUT; s.cut = true; }
+      s.vy -= C.G * dt; s.y += s.vy * dt;
+      if (s.y <= 0 && s.vy <= 0) {
+        if (!isPit(s.x, s.z)) {
+          s.y = 0; s.vy = 0; s.ground = true; s.landT = s.air > 0.2 ? 0 : 9;
+          if (tileAt(s.x, s.z) === 'g' && !s.board) s.vx = Math.min(s.vx, C.SLOW_LAND);
+          ev.push('land');
+        } else if (s.coy <= 0) { s.fall = true; s.chain = 0; ev.push('fall'); drop(s, ev); return; }
+      }
+    }
+
+    const tile = tileAt(s.x, s.z);
+
+    // 床の効果
+    if (s.ground && !stunned) {
+      const v = s.board ? C.BOARD_BOOST : C.BOOST;
+      if (tile === '>' && s.vx < v - 0.5) { s.vx = v; ev.push('boost'); }
+      if (tile === '^') {
+        s.ground = false; s.air = 0; s.vy = C.PAD; s.cut = true; s.coy = 0; s.early = false; s.buf = 9;
+        ev.push('pad');
+      }
+    }
+
+    // ジャンプ（スケボーは乗り捨てる。勢いは残る）
+    if (!stunned && s.buf <= C.HOP_BEFORE && (s.ground || s.coy > 0)) {
+      const sticky = tile === 'g' && !s.board;
+      if (s.ground && s.landT <= C.HOP_AFTER && !s.early && !sticky && dx >= 0) {
+        s.chain++; s.vx = Math.max(s.vx, Math.min(C.BOOST, s.vx + C.HOP)); ev.push('hop');
+      } else { s.chain = 0; ev.push('jump'); }
+      s.ground = false; s.coy = 0; s.air = 0; s.y = 0; s.vy = C.JUMP * (sticky ? C.SLOW_JUMP : 1);
+      s.cut = false; s.early = false; s.buf = 9;
+      if (s.board) { s.board = false; ev.push('ditch'); }
+    }
+    s.vx = Math.min(s.vx, C.MAX);
+
+    // ハードル
+    const col = Math.floor(s.x);
+    if (tile === 'H' && s.y < C.HURDLE_H && Math.abs(s.x - col - 0.5) < 0.3) {
+      const id = col * 4 + rowOf(s.z);
+      if (!s.hit.includes(id)) {
+        s.hit.push(id); s.stun = C.STUN; s.vx = 2.5; s.chain = 0; s.buf = 9;
+        ev.push('hit'); drop(s, ev);
+      }
+    }
+
+    // スケボー: 速く、減速床が効かない。跳ぶ・転ぶ・落ちるまで乗り続ける
+    if (tile === 'S' && s.y < C.HURDLE_H && s.vy <= 0 && !s.board && !stunned) {
+      const id = col * 4 + rowOf(s.z);
+      if (!s.got.includes(id)) { s.got.push(id); s.board = true; s.buf = 9; ev.push('board'); }
+    }
+
+    if (s.station < course.stations.length && s.x >= course.stations[s.station]) { s.station++; ev.push('station'); }
+    if (!s.finish && s.x >= course.length) { s.finish = s.t - (s.x - course.length) / Math.max(s.vx, 1); ev.push('goal'); }
+  }
+
+  const trainX = t => C.TRAIN_START + (course.length - C.TRAIN_START) * t / C.LIMIT;
+
+  const api = { C, course, cell, rowOf, tileAt, isPit, newState, clone, step, trainX };
+  if (typeof module !== 'undefined') module.exports = api; else root.SIM = api;
+})(typeof window !== 'undefined' ? window : globalThis);
