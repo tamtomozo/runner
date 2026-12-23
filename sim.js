@@ -2,10 +2,12 @@
 (function (root) {
   'use strict';
 
-  // ---- 調整値（単位: タイル、秒） ----
+  // 速さ。走り・ジャンプ・電車がまとめて変わり、跳べる距離と難しさは変わらない
+  const PACE = 0.7;
+
+  // ---- 調整値（単位: タイル、ゲーム内の秒 = 実際の秒 × PACE） ----
   const C = {
-    PACE: 0.8,          // ゲーム全体の速さ。以下の秒はすべてゲーム内の秒で、実際の秒は PACE で割る
-    DT: 0.8 / 120,      // PACE / 120。実時間で毎秒120回進める
+    PACE, DT: PACE / 120,   // 実時間で毎秒120回進める
     ROWS: 4,
     JOG: 6.5, RUN: 10, BRAKE: 3, MAX: 17,
     BOARD_JOG: 12, BOARD_RUN: 15.5, BOARD_BOOST: 17, BOARD_ACCEL: 20,   // スケボー

@@ -138,7 +138,7 @@
     }
     if (paused) { paused = false; if (k !== 'R') return; }
     if (k === 'R') return reset();
-    if ((mode === 'goal' || mode === 'fail') && k === 'j') { if (endT > (touch ? 1 : 0.5)) reset(); return; }
+    if ((mode === 'goal' || mode === 'fail') && k === 'j') { if (endT / C.PACE > (touch ? 1 : 0.5)) reset(); return; }
     if (k === 'j' && (mode === 'ready' || mode === 'run')) press = true;
   }
 
@@ -180,7 +180,8 @@
       }
     }
     const ev = []; step(s, i, ev);
-    if (mode === 'run' && tick++ % 5 === 0) {
+    tick++;
+    if (mode === 'run' && s.t * 30 >= rec.length) {   // ゲーム内の1/30秒ごと
       rec.push([+s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), s.fall ? 3 : s.stun > 0 ? 2 : s.ground ? 0 : 1, s.board ? 1 : 0]);
     }
     for (const e of ev) {
@@ -196,7 +197,7 @@
       if (e === 'fall') shake = 0.5;
       if (e === 'goal') { burst(30, COL.hero); burst(30, COL.boost); finish(); }
     }
-    if (s.board && s.ground && s.vx > 3 && tick % 6 === 0 && cell(Math.floor(s.x), rowOf(s.z)) === 'g') {   // 沼のしぶき
+    if (s.board && s.ground && s.vx > 3 && tick % 7 === 0 && cell(Math.floor(s.x), rowOf(s.z)) === 'g') {   // 沼のしぶき
       parts.push({ x: s.x - 0.4, y: 0.1, z: s.z, vx: s.vx * 0.3, vy: 3 + Math.random() * 4, t: 0.45, c: COL.slow });
     }
     if (mode === 'run' && trainX(s.t) >= course.length) { mode = 'fail'; endT = 0; SND.play('fail'); }

@@ -49,7 +49,7 @@ if (!isMainThread && workerData && workerData.check) {
   const r = beam(150, workerData.hop);
   parentPort.postMessage(r && { time: r.time, hits: r.hits, boards: r.boards });
 } else if (require.main === module) {
-  console.log('length', course.length, 'stations', course.stations.join(' '), 'limit', C.LIMIT / C.PACE);
+  console.log('length', course.length, 'stations', course.stations.join(' '), 'limit', (C.LIMIT / C.PACE).toFixed(2));
   // スケボーあり・なしで、最初の減速床に最高速で入ったときの最低速度
   for (const board of [false, true]) {
     const s = S.newState(), r = 0; s.z = 0.5; s.vx = C.RUN; s.board = board; s.x = course.rows[r].indexOf('ggggg') - 1; s.station = course.stations.filter(x => x <= s.x).length;
