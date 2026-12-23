@@ -1,5 +1,5 @@
 // コースの検証: node tools/check.js
-// 「押しっぱなし」「着地加速なし」「ほぼ最速」の3通りで完走タイムを出す
+// 「押しっぱなし」「着地加速なし」「ほぼ最速」の3通りで完走タイム（実際の秒）を出す
 const S = require('../sim.js');
 const { C, course } = S;
 const HOLD = 10; // 1手 = 10ステップ
@@ -49,7 +49,7 @@ if (!isMainThread && workerData && workerData.check) {
   const r = beam(150, workerData.hop);
   parentPort.postMessage(r && { time: r.time, hits: r.hits, boards: r.boards });
 } else if (require.main === module) {
-  console.log('length', course.length, 'stations', course.stations.join(' '), 'limit', C.LIMIT);
+  console.log('length', course.length, 'stations', course.stations.join(' '), 'limit', C.LIMIT / C.PACE);
   // スケボーあり・なしで、最初の減速床に最高速で入ったときの最低速度
   for (const board of [false, true]) {
     const s = S.newState(), r = 0; s.z = 0.5; s.vx = C.RUN; s.board = board; s.x = course.rows[r].indexOf('ggggg') - 1; s.station = course.stations.filter(x => x <= s.x).length;
@@ -79,11 +79,11 @@ if (!isMainThread && workerData && workerData.check) {
       }
       front = [...next.values()];
     }
-    console.log('ride from', c, ok ? 'OK ' + (ok.x - c).toFixed(0) + ' tiles ' + ok.t.toFixed(2) + 's speed ' + ok.vx.toFixed(1) : 'IMPOSSIBLE');
+    console.log('ride from', c, ok ? 'OK ' + (ok.x - c).toFixed(0) + ' tiles ' + (ok.t / C.PACE).toFixed(2) + 's speed ' + ok.vx.toFixed(1) : 'IMPOSSIBLE');
   }
-  const h = hold(); console.log('hold right ', h.time.toFixed(2), JSON.stringify(h.ev));
+  const h = hold(); console.log('hold right ', (h.time / C.PACE).toFixed(2), JSON.stringify(h.ev));
   for (const [name, hop] of [['no hop     ', false], ['near best  ', true]]) {
     new Worker(__filename, { workerData: { check: true, hop } })
-      .on('message', r => console.log(name, r ? r.time.toFixed(2) + ' hits ' + r.hits + ' boards ' + r.boards : 'UNFINISHED'));
+      .on('message', r => console.log(name, r ? (r.time / C.PACE).toFixed(2) + ' hits ' + r.hits + ' boards ' + r.boards : 'UNFINISHED'));
   }
 }

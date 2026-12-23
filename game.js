@@ -11,7 +11,9 @@
     pit: '#0B1430', pitWall: '#46557F', hero: '#F0382B',
   };
   const FONT = '"Bahnschrift","DIN Alternate","Helvetica Neue",Arial,sans-serif';
-  const S = 48, D = 30, SH = 18, V = 42;        // 1タイルの横・奥行・ずれ・高さ (px)
+  const D = 77, SH = 24, S = Math.hypot(D, SH), V = 54;   // 1タイルの奥行・ずれ・横・高さ (px)。横の辺と斜めの辺を同じ長さにして正方形に見せる
+  const F = 1.3, SX = 31, SY = 13;              // 走者とスケボーの倍率、影の大きさ
+  const TOP = 158, STOP = 4;                    // 奥の電車エリアの高さ (px)、ゴール後に流れる距離 (タイル)
   // 記録を全員分リセットしたいときは SAVE の数字を上げる（古い記録は次に開いたとき消える）
   const SAVE = 'run.best.2.', KEY = SAVE + hash(course.rows.join());
   try { Object.keys(localStorage).filter(k => k.startsWith('run.best.') && !k.startsWith(SAVE)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
@@ -42,7 +44,7 @@
   // レースの時計。ゴール後も止めず、後続のゴーストと電車を走らせる
   const raceT = () => mode === 'ready' ? 0 : mode === 'goal' ? result.time + endT : s.t;
   // 電車の先頭。制限時間ちょうどに終点の線へ着き、そこから少し先まで流れて止まる
-  const trainPos = t => t <= C.LIMIT ? trainX(t) : course.length + 8 * (1 - Math.exp(-(trainX(1) - trainX(0)) * (t - C.LIMIT) / 8));
+  const trainPos = t => t <= C.LIMIT ? trainX(t) : course.length + STOP * (1 - Math.exp(-(trainX(1) - trainX(0)) * (t - C.LIMIT) / STOP));
   function finish() {
     mode = 'goal'; endT = 0;
     const old = best ? best.time : null, isBest = old === null || s.finish < old;
@@ -172,13 +174,13 @@
       i = { dx: 0, dz: 0, jump: false, press: false };
       if (s.ground && !s.fall && s.wait <= 0) {   // 流して止まる
         // ゴール後は、線が画面に残る距離で止まる
-        const brake = mode === 'goal' ? Math.max(4, s.vx * s.vx / (2 * Math.max(0.5, course.length + 8 - s.x))) : 11;
+        const brake = mode === 'goal' ? Math.max(4, s.vx * s.vx / (2 * Math.max(0.5, course.length + STOP - s.x))) : 11;
         s.vx = Math.max(0, s.vx - brake * C.DT); s.x += s.vx * C.DT; s.t += C.DT; s.stun = 0; s.landT += C.DT;
         return;
       }
     }
     const ev = []; step(s, i, ev);
-    if (mode === 'run' && tick++ % 4 === 0) {
+    if (mode === 'run' && tick++ % 5 === 0) {
       rec.push([+s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), s.fall ? 3 : s.stun > 0 ? 2 : s.ground ? 0 : 1, s.board ? 1 : 0]);
     }
     for (const e of ev) {
@@ -194,7 +196,7 @@
       if (e === 'fall') shake = 0.5;
       if (e === 'goal') { burst(30, COL.hero); burst(30, COL.boost); finish(); }
     }
-    if (s.board && s.ground && s.vx > 3 && tick % 5 === 0 && cell(Math.floor(s.x), rowOf(s.z)) === 'g') {   // 沼のしぶき
+    if (s.board && s.ground && s.vx > 3 && tick % 6 === 0 && cell(Math.floor(s.x), rowOf(s.z)) === 'g') {   // 沼のしぶき
       parts.push({ x: s.x - 0.4, y: 0.1, z: s.z, vx: s.vx * 0.3, vy: 3 + Math.random() * 4, t: 0.45, c: COL.slow });
     }
     if (mode === 'run' && trainX(s.t) >= course.length) { mode = 'fail'; endT = 0; SND.play('fail'); }
@@ -204,19 +206,23 @@
   }
 
   // ---- 画面 ----
-  let W = 960, H = 540, k = 1, fy = 440, u = 1;   // u: CSS 1px が仮想画面で何pxか
+  let W = 960, H = 540, k = 1, fy = 466, oy = 0, u = 1;   // fy: パネルの手前の端、oy: 高く跳んだとき世界を下げる量
+  // u: CSS 1px が仮想画面で何pxか
   function resize() {
     const r = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
     cv.width = w * r; cv.height = h * r; cv.style.width = w + 'px'; cv.style.height = h + 'px';
     const flip = W > H !== w > h;
-    k = Math.min(w / 800, h / 540); u = 1 / k; W = w / k; H = h / k; k *= r;
+    k = Math.min(w / 960, h / 540); u = 1 / k; W = w / k; H = h / k; k *= r;
     if (touch && flip) halt();   // 持ち替え中は止める
-    fy = H / 2 + 165;
+    fy = TOP + 4 * D + (H - 540) / 2;   // 縦に余る画面では、余りを上下に分ける
   }
   addEventListener('resize', resize);
-  const camTarget = () => s.x - W / S * (0.3 - 0.08 * lead);
+  // 横持ちのタッチでは、左の親指に隠れないよう走者を中央寄りに置く
+  const camTarget = () => s.x - W / S * ((touch && W > H ? 0.26 : 0.2) - 0.09 * lead);
   const X = (x, z) => (x - cam) * S + z * SH;
-  const Y = (z, y) => fy - z * D - (y || 0) * V;
+  // 高いところほど詰めて描き、ジャンプ台でも画面に収める
+  const rise = y => y > 0 ? y / (1 + y * 0.09) * V : (y || 0) * V;
+  const Y = (z, y) => fy + oy - z * D - rise(y);
 
   function poly(c, ...p) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); }
   const quad = (c, x0, x1, z0, z1) => poly(c, X(x0, z0), Y(z0), X(x1, z0), Y(z0), X(x1, z1), Y(z1), X(x0, z1), Y(z1));
@@ -230,12 +236,12 @@
   function drawSky() {
     g.fillStyle = mix(COL.pale, COL.route, vivid); g.fillRect(0, 0, W, H);
     // 遠景の路線図
-    const top = fy - 440;
-    [[0.10, 90, 14, 620], [0.18, 190, 18, 760], [0.30, 280, 22, 900]].forEach(([par, y, w, per], n) => {
+    const top = Y(4);
+    [[0.10, -124, 11, 620], [0.18, -76, 14, 760], [0.30, -24, 17, 900]].forEach(([par, y, w, per], n) => {
       const off = -((cam * S * par) % per), pts = [];
       for (let x = off - per; x < W + per; x += per) {
-        const a = y + top, b = a + (n % 2 ? -50 : 50);
-        pts.push([x, a], [x + per * 0.35, a], [x + per * 0.35 + 50, b], [x + per * 0.8, b], [x + per * 0.8 + 50, a]);
+        const a = y + top, b = a + (n % 2 ? -26 : 26);
+        pts.push([x, a], [x + per * 0.35, a], [x + per * 0.35 + 26, b], [x + per * 0.8, b], [x + per * 0.8 + 26, a]);
       }
       const c = mix('#FFFFFF', '#7FA6F5', vivid * 0.7);
       line(c, w, pts);
@@ -245,16 +251,16 @@
     if (vivid > 0.05 && !calm.matches) for (let n = 0; n < 14; n++) {
       const per = W + 500, len = 60 + 260 * vivid;
       const x = per - ((cam * S * (0.7 + (n % 4) * 0.2) + n * 317) % per) - 300;
-      line('#FFFFFF', 3, [[x, top + 40 + (n * 83) % 290], [x + len, top + 40 + (n * 83) % 290]], vivid * 0.5);
+      const y = top - 150 + (n * 47) % 140; line('#FFFFFF', 3, [[x, y], [x + len, y]], vivid * 0.5);
     }
   }
 
   function drawTrain() {
     const t = raceT();
-    const nose = trainPos(t), z = 4.9, y0 = Y(z), h = 104;
+    const nose = trainPos(t), z = 4.15, y0 = Y(z), h = 104;
     line(COL.ink, 4, [[0, y0], [W, y0]], 0.35);
     for (let c = 0; c < 3; c++) {
-      const x1 = X(nose - c * 7.2, z), w = 7 * S;
+      const w = 336, x1 = X(nose, z) - c * (w + 10);
       if (x1 < -20 || x1 - w > W + 20) continue;
       g.fillStyle = COL.white; g.strokeStyle = COL.ink; g.lineWidth = 5;
       g.beginPath(); g.roundRect(x1 - w, y0 - h - 8, w, h, c ? 8 : [8, 44, 8, 8]); g.fill(); g.stroke();
@@ -276,25 +282,24 @@
       const cx = X(c + 0.5, r + 0.5), cy = Y(r + 0.5);
       if (t === 'g') {
         quad(COL.slow, c, c + 1.02, r, r + 1);
-        for (const o of [-6, 6]) {
-          const p = []; for (let i = 0; i <= 8; i++) p.push([cx - 18 + i * 4.5, cy + o + Math.sin(i * 1.57) * 3]);
-          line(COL.slowWave, 3, p);
+        for (const o of [-24, 0, 24]) {
+          const p = []; for (let i = 0; i <= 8; i++) p.push([cx - 27 - o * SH / D + i * 6.75, cy + o + Math.sin(i * 1.57) * 4.5]);
+          line(COL.slowWave, 4, p);
         }
       } else if (t === '>') {
         quad(COL.boost, c, c + 1.02, r, r + 1);
-        const o = calm.matches ? 0 : (clock * 40) % 24 - 12;
+        const o = calm.matches ? 0 : (clock * 60) % (S / 2) - S / 4;
         g.save(); g.beginPath(); g.moveTo(X(c, r), Y(r)); g.lineTo(X(c + 1, r), Y(r)); g.lineTo(X(c + 1, r + 1), Y(r + 1)); g.lineTo(X(c, r + 1), Y(r + 1)); g.clip();
-        for (const q of [-24, 0, 24]) line(COL.ink, 5, [[cx + q + o - 5, cy - 9], [cx + q + o + 5, cy], [cx + q + o - 5, cy + 9]]);
+        for (const q of [-S / 2, 0, S / 2]) line(COL.ink, 7, [[cx + q + o - 6, cy - 20], [cx + q + o + 7, cy], [cx + q + o - 6, cy + 20]]);
         g.restore();
       } else if (t === '^') {
         quad(COL.pad, c, c + 1, r, r + 1);
-        line(COL.white, 6, [[cx - 12, cy + 2], [cx, cy - 8], [cx + 12, cy + 2]]);
-        line(COL.white, 6, [[cx - 12, cy + 11], [cx, cy + 1], [cx + 12, cy + 11]]);
+        for (const o of [-20, 0, 20]) line(COL.white, 7, [[cx - 15 - o * SH / D, cy + o + 7], [cx - o * SH / D, cy + o - 7], [cx + 15 - o * SH / D, cy + o + 7]]);
       }
     }
     // 穴: 先に全部塗り、あとから奥と左の壁を足す
     const pits = f => { for (let r = 3; r >= 0; r--) for (let c = a; c < b; c++) if (cell(c, r) === '_') f(c, r); };
-    const dp = 14, sk = dp * SH / D;
+    const dp = 26, sk = dp * SH / D;
     pits((c, r) => quad(COL.pit, c, c + 1.02, r - 0.02, r + 1));
     pits((c, r) => {
       const x0 = X(c, r + 1), x1 = X(c + 1, r + 1), y1 = Y(r + 1);
@@ -314,17 +319,20 @@
     // ゴールの線
     quad(COL.white, course.length, course.length + 1, 0, 4);
     for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) if ((r + c) % 2) quad(COL.route, course.length + c * 0.5, course.length + c * 0.5 + 0.5, r, r + 1);
-    // ホーム側面
+  }
+
+  // 位置情報エリア
+  function drawBand() {
     g.fillStyle = COL.band; g.fillRect(0, fy, W, H - fy);
     g.fillStyle = COL.white; g.fillRect(0, fy, W, 5);
-    for (let c = a; c < b; c++) if (cell(c, 0) === '_') { g.fillStyle = COL.pit; g.fillRect(X(c, 0), fy, S + 1, 5); }
+    for (let c = Math.floor(cam); c < cam + W / S; c++) if (cell(c, 0) === '_') { g.fillStyle = COL.pit; g.fillRect(X(c, 0), fy, S + 1, 5); }
   }
 
   function drawStations() {
     course.stations.concat(course.length).forEach((x, n) => {
       const px = X(x, 4), py = Y(4), goal = n === course.stations.length, passed = s.x >= x;
       if (px < -80 || px > W + 80) return;
-      const R = goal ? 40 : 24, h = goal ? 190 : 140;
+      const R = goal ? 34 : 22, h = goal ? 98 : 84;
       line(COL.ink, 8, [[px, py], [px, py - h]]);
       disc(COL.ink, px, py - h, R + 5); disc(COL.white, px, py - h, R);
       disc(passed ? COL.hero : COL.ink, px, py - h, R * 0.62); if (!passed || goal) disc(COL.white, px, py - h, R * 0.32);
@@ -338,19 +346,23 @@
       line(COL.ink, 3, [[X(x, r), Y(r)], [X(x + h, r), Y(r)], [X(x + h, r + 1), Y(r + 1)], [X(x, r + 1), Y(r + 1)], [X(x, r), Y(r)]]);
       return;
     }
-    const p = (z, y) => [X(x, z), Y(z, y)];
-    for (const z of [r + .08, r + .92]) line(COL.white, 10, [p(z, 0), p(z, h)]);
-    line(COL.ink, 5, [p(r + .08, 0), p(r + .08, h)]); line(COL.ink, 5, [p(r + .92, 0), p(r + .92, h)]);
+    // 上の面にも幅を持たせ、真横に近い角度でも縞が見えるようにする
+    const w = 0.17, p = (z, y, o) => [X(x + (o || 0), z), Y(z, y)];
+    for (const z of [r + .08, r + .92]) line(COL.white, 12, [p(z, 0), p(z, h)]);
+    for (const z of [r + .08, r + .92]) line(COL.ink, 6, [p(z, 0), p(z, h)]);
     for (let i = 0; i < 4; i++) {
-      const z0 = r + i / 4, z1 = r + (i + 1) / 4;
-      poly(i % 2 ? COL.white : COL.hero, ...p(z0, .3), ...p(z1, .3), ...p(z1, h), ...p(z0, h));
+      const z0 = r + i / 4, z1 = r + (i + 1) / 4, c = i % 2 ? COL.white : COL.hero;
+      if (!i) poly(c, ...p(r, .3, -w), ...p(r, .3, w), ...p(r, h, w), ...p(r, h, -w));
+      poly(COL.ink, ...p(z0, .3, w), ...p(z1, .3, w), ...p(z1, h, w), ...p(z0, h, w));   // 側面は細いので影にする
+      poly(c, ...p(z0, h, -w), ...p(z0, h, w), ...p(z1, h, w), ...p(z1, h, -w));
     }
-    line(COL.ink, 3, [p(r, .3), p(r + 1, .3), p(r + 1, h), p(r, h), p(r, .3)]);
+    line(COL.ink, 4, [p(r, .3, -w), p(r, .3, w), p(r + 1, .3, w), p(r + 1, h, w), p(r + 1, h, -w), p(r, h, -w), p(r, .3, -w)]);
+    line(COL.ink, 2.5, [p(r, h, -w), p(r, h, w), p(r, .3, w)]); line(COL.ink, 2.5, [p(r, h, w), p(r + 1, h, w)]);
   }
 
   // スケボー（真横から）。y は車輪の接地面
   function drawBoard(x, y, a, c, outline) {
-    g.save(); g.translate(x, y - 8); g.rotate(a);
+    g.save(); g.translate(x, y - 8 * F); g.rotate(a); g.scale(F, F);
     const deck = [[-34, -7], [-25, 0], [25, 0], [34, -7]];
     if (outline) { line(COL.white, 12, deck); disc(COL.white, -15, 4, 8); disc(COL.white, 15, 4, 8); }
     line(c, 7, deck); const w = c === COL.board ? COL.ink : c; disc(w, -15, 4, 4.5); disc(w, 15, 4, 4.5);
@@ -359,13 +371,14 @@
   function drawPickup(c, r) {
     if (s.got.includes(c * 4 + r)) return;
     const x = X(c + 0.5, r + 0.5), y = Y(r + 0.5), q = calm.matches ? 0.5 : (clock * 1.2) % 1;
-    g.strokeStyle = COL.board; g.lineWidth = 3; g.globalAlpha = 1 - q; g.beginPath(); g.ellipse(x, y, 24 + 22 * q, 8 + 8 * q, 0, 0, 7); g.stroke(); g.globalAlpha = 1;
-    g.globalAlpha = 0.9; g.fillStyle = COL.shade; g.beginPath(); g.ellipse(x, y, 24, 7, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = COL.board; g.lineWidth = 3; g.globalAlpha = 1 - q; g.beginPath(); g.ellipse(x, y, SX + 28 * q, SY + 12 * q, 0, 0, 7); g.stroke(); g.globalAlpha = 1;
+    g.globalAlpha = 0.9; g.fillStyle = COL.shade; g.beginPath(); g.ellipse(x, y, SX, SY - 2, 0, 0, 7); g.fill(); g.globalAlpha = 1;
     drawBoard(x, y - 10 - (calm.matches ? 0 : Math.abs(Math.sin(clock * 4)) * 8), -0.12, COL.board, true);
   }
 
   // 走者。pose: run air stun fall idle win lose
-  function figure(px, py, pose, ph, speed, vy, color, outline) {
+  function figure(px, py, pose, ph, speed, vy, color, outline, size) {
+    size = size || F;
     const limb = (x, y, a, b, l1, l2) => {
       const kx = x + Math.sin(a) * l1, ky = y + Math.cos(a) * l1;
       return [[x, y], [kx, ky], [kx + Math.sin(b) * l2, ky + Math.cos(b) * l2]];
@@ -387,7 +400,7 @@
     else if (pose === 'idle') { const w = Math.sin(clock * 3) * 0.05; legs = [[0.55, -0.35], [-0.35, -0.7]]; arms = [[-0.6 + w, 0.8], [0.7 + w, 1.9]]; lean = 0.4; hipY = 29; }
     else { legs = [[1.5, 0], [0.7, -0.9]]; arms = [[2.4, 2.8], [-2, -1.6]]; lean = 0.2; }
 
-    g.save(); g.translate(px, py);
+    g.save(); g.translate(px, py); g.scale(size, size);
     if (pose === 'stun' || pose === 'fall') { g.translate(0, -28); g.rotate(ph); g.translate(0, 28); }
     const hx = -2, hy = -hipY, sx = hx + Math.sin(lean) * 26, sy = hy - Math.cos(lean) * 26;
     const head = [sx + Math.sin(lean) * 15 + 2, sy - 14];
@@ -397,13 +410,13 @@
     if (outline) { L.forEach((p, i) => line(COL.white, w[i] + 7, p)); disc(COL.white, head[0], head[1], 14.5); }
     L.forEach((p, i) => line(color, w[i], p)); disc(color, head[0], head[1], 11);
     g.restore();
-    return [px + sx, py + sy - 2];
+    return [px + sx * size, py + (sy - 2) * size];
   }
 
   function shadow(x, z, y, a) {
     if (isPit(x, z)) return;
     const q = 1 / (1 + y * 0.35);
-    g.globalAlpha = a; g.fillStyle = COL.shade; g.beginPath(); g.ellipse(X(x, z), Y(z), 24 * q, 8 * q, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+    g.globalAlpha = a; g.fillStyle = COL.shade; g.beginPath(); g.ellipse(X(x, z), Y(z), SX * q, SY * q, 0, 0, 7); g.fill(); g.globalAlpha = 1;
   }
 
   function drawGhost() {
@@ -414,7 +427,7 @@
     g.save(); g.globalAlpha = 1;
     const gc = mix('#8FB2F7', '#BFD3FB', vivid), up = p[4] && (st < 2 || st === 4);
     if (up) drawBoard(X(x, z), Y(z, y), 0, gc, false);
-    figure(X(x, z), Y(z, y) - (up ? 14 : 0), up && st < 2 ? 'skate' : ['run', 'air', 'stun', 'fall', result && result.time < result.ghost ? 'lose' : 'win'][st], x * 1.55, 10, 1, gc, false);
+    figure(X(x, z), Y(z, y) - (up ? 14 * F : 0), up && st < 2 ? 'skate' : ['run', 'air', 'stun', 'fall', result && result.time < result.ghost ? 'lose' : 'win'][st], x * 1.55, 10, 1, gc, false);
     g.restore();
   }
   let ghostRec = null;
@@ -422,7 +435,7 @@
     if (!ghostRec || !ghostOn || mode === 'ready') return null;
     const f = raceT() * 30, i = Math.floor(f), n = ghostRec.length - 1;
     if (i >= n) {   // 記録の終わり = ゴール。線の少し先まで流して止まる
-      const p = ghostRec[n], v = Math.max(3, (p[0] - ghostRec[n - 1][0]) * 30), d = Math.max(0.5, course.length + 4 - p[0]);
+      const p = ghostRec[n], v = Math.max(3, (p[0] - ghostRec[n - 1][0]) * 30), d = Math.max(0.5, course.length + 2.2 - p[0]);
       const q = Math.min((f - n) / 30, 2 * d / v), y = Math.max(0, p[1] - 8 * q), end = q >= 2 * d / v;
       return [p[0] + v * q - v * v / (4 * d) * q * q, y, p[2], end ? 4 : y > 0 ? 1 : 0, p[4]];
     }
@@ -440,23 +453,23 @@
     else if (s.vx < 0.4 && mode === 'fail') pose = 'lose';
     if (s.wait > 0 && Math.floor(clock * 16) % 2) return;
     if (s.board && (pose === 'run' || pose === 'air')) pose = 'skate';
-    const px = X(s.x, s.z), py = Y(s.z, s.y) - (s.board ? 14 : 0);
+    const px = X(s.x, s.z), py = Y(s.z, s.y) - (s.board ? 14 * F : 0);
     g.save();
     if (s.fall) { g.beginPath(); g.rect(0, 0, W, Y(rowOf(s.z))); g.clip(); }
     shadow(s.x, s.z, Math.max(0, s.y), 0.9);
     if (mode === 'run' && !s.board && !s.ground && !s.fall && s.vy < 0 && s.y > 0 && !isPit(s.x, s.z)) {
       const q = 1 + s.y * 0.9;   // 影に重なった瞬間が着地加速のタイミング
-      g.strokeStyle = COL.hero; g.lineWidth = 3.5; g.beginPath(); g.ellipse(X(s.x, s.z), Y(s.z), 24 * q, 8 * q, 0, 0, 7); g.stroke();
+      g.strokeStyle = COL.hero; g.lineWidth = 3.5; g.beginPath(); g.ellipse(X(s.x, s.z), Y(s.z), SX * q, SY * q, 0, 0, 7); g.stroke();
     }
     // マフラーは1コマ前の首の位置から描き、体の後ろに置く
     if (scarf.length) {
-      line(COL.white, 13, scarf); line(COL.hero, 8, scarf);
+      line(COL.white, 16, scarf); line(COL.hero, 10, scarf);
     }
     const neck = figure(px, py, pose, ph, s.vx, s.vy, COL.ink, true);
-    disc(COL.hero, neck[0], neck[1], 6.5);
-    if (s.board) drawBoard(px, py + 14, s.ground ? 0 : clamp(-s.vy * 0.03, -0.35, 0.25), COL.board, true);
+    disc(COL.hero, neck[0], neck[1], 6.5 * F);
+    if (s.board) drawBoard(px, py + 14 * F, s.ground ? 0 : clamp(-s.vy * 0.03, -0.35, 0.25), COL.board, true);
     g.restore();
-    const n = 9, seg = 5 + 4 * vivid;
+    const n = 9, seg = (5 + 4 * vivid) * F;
     if (!scarf.length) for (let i = 0; i < n; i++) scarf.push([neck[0] - i * seg, neck[1]]);
     scarf[0] = neck;
     for (let i = 1; i < n; i++) {
@@ -470,7 +483,7 @@
   function trainIcon(x, y) { rr(COL.white, x - 15, y - 8, 30, 16, [3, 9, 3, 3]); for (let i = 0; i < 3; i++) { g.fillStyle = COL.band; g.fillRect(x - 11 + i * 8, y - 4, 5, 5); } }
 
   function drawMap() {
-    const y = fy + Math.min(56, (H - fy) * 0.55), x0 = 50, x1 = W - 50, at = x => lerp(x0, x1, clamp(x / course.length, 0, 1));
+    const y = fy + Math.min(56, (H - fy) * 0.46), x0 = 50, x1 = W - 50, at = x => lerp(x0, x1, clamp(x / course.length, 0, 1));
     line('#5F86DB', 7, [[x0, y], [x1, y]]); line(COL.white, 7, [[x0, y], [at(s.x), y]]);
     course.stations.concat(course.length).forEach((x, i) => {
       const R = i === course.stations.length ? 12 : 8, px = at(x);
@@ -532,29 +545,29 @@
       if (!touch && menu.sel === i) rr(COL.boost, x - 81, -71, 162, 142, 22);
       rr(body, x - 75, -65, 150, 130, 16);
       if (i && sure) { trash(x - 28, 2, COL.white); g.fillStyle = COL.white; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 74px ${FONT}`; g.fillText('?', x + 32, 4); continue; }
-      if (!i || has) figure(x - 36, 38, 'run', 0.9, 10, 1, i || ghostOn ? '#6E97F2' : '#C6D0E2', false);
+      if (!i || has) figure(x - 36, 38, 'run', 0.9, 10, 1, i || ghostOn ? '#6E97F2' : '#C6D0E2', false, 1);
       if (i) trash(has ? x + 34 : x, 2, has ? COL.ink : '#B4BDCA'); else eye(x + 34, 0, ghostOn, COL.ink);
     }
     g.restore();
   }
   function digits(t, x, y, size, c) {
-    g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText(t.toFixed(2), x, y);
+    g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText((t / C.PACE).toFixed(2), x, y);   // 実際の秒で出す
   }
 
   function drawUI() {
-    const top = fy - 400, beat = Math.floor(clock * 2) % 2 === 0;
-    const cx = mode === 'goal' || mode === 'fail' ? W - 240 : W / 2;   // ゴールの線・ゴースト・電車を隠さない
-    if (mode === 'ready' && best) { crown(cx - 62, top + 14, COL.ink); digits(best.time, cx + 14, top + 16, 36, COL.ink); }
+    const top = fy - 4 * D, beat = Math.floor(clock * 2) % 2 === 0;
+    const cx = mode === 'goal' || mode === 'fail' ? W - 180 : W / 2;   // ゴールの線・ゴースト・電車を隠さない
+    if (mode === 'ready' && best) { const x = touch ? cx : cx - 280; crown(x - 62, top - 108, COL.ink); digits(best.time, x + 14, top - 106, 36, COL.ink); }
     if (mode === 'ready' && touch) {   // 左右それぞれの側に、その側の操作を出す
-      const q = clamp(u, 1, 1.7), y = top + 120, move = Math.sin(clock * 3), up = move > 0.3, dn = move < -0.3;
+      const q = clamp(u, 1, 1.7), y = top - 56 * q, move = Math.sin(clock * 3), up = move > 0.3, dn = move < -0.3;
       for (const side of [0, 1]) {
         g.save(); g.translate(W * (side ? 0.76 : 0.24), y); g.scale(q, q);
-        if (side) { jumpArc(0, -38); finger(0, -8, !beat); }
+        if (side) { jumpArc(0, -21); finger(0, 3, !beat); }
         else { arrow(-62, 0, Math.PI); arrow(-44, -42, -Math.PI / 2, up ? COL.route : COL.ink); arrow(-44, 42, Math.PI / 2, dn ? COL.route : COL.ink); finger(0, -14 - move * 22, up || dn); }
         g.restore();
       }
     } else if (mode === 'ready') {
-      const x = cx - 100, y = top + 120;
+      const x = cx - 100, y = top - 50;
       keycap(x, y - 48, 40); arrow(x, y - 48, -Math.PI / 2);
       keycap(x - 52, y, 40); arrow(x - 52, y, Math.PI);
       keycap(x, y, 40); arrow(x, y, Math.PI / 2);
@@ -562,7 +575,7 @@
       jumpArc(x + 210, y - 34); jumpKey(x + 210, y, !beat);
     }
     if ((mode === 'goal' || mode === 'fail') && endT > 0.3) {
-      const goal = mode === 'goal', h = goal ? 156 : 84, y = top - 24;
+      const goal = mode === 'goal', h = goal ? 156 : 84, over = top - 130 - h, y = over > 100 ? over : top + 2 * D - h / 2;   // 縦長の画面では電車の上、横長ではパネルの右側
       rr(COL.ink, cx - 165, y - 5, 330, h + 10, 25); rr(COL.white, cx - 160, y, 320, h, 20);
       if (goal) {
         if (result.isBest) { digits(result.time, cx + 20, y + 50, 72, COL.hero); crown(cx - 108, y + 48, COL.hero); }
@@ -571,7 +584,7 @@
       const by = y + h - 42;
       retryIcon(cx - 92, by, 17); jumpKey(cx + 30, by, beat);
     }
-    if (paused) { rr(COL.ink, cx - 50, top + 90, 100, 100, 24); g.fillStyle = COL.white; g.fillRect(cx - 24, top + 115, 16, 50); g.fillRect(cx + 8, top + 115, 16, 50); }
+    if (paused) { const y = top + 2 * D - 50; rr(COL.ink, cx - 50, y, 100, 100, 24); g.fillStyle = COL.white; g.fillRect(cx - 24, y + 25, 16, 50); g.fillRect(cx + 8, y + 25, 16, 50); }
     // 音
     const c = vivid > 0.5 || menu ? COL.white : COL.ink, mx = 0, my = 0, q = touch ? u : 1;
     if (touch && mode === 'run') {
@@ -604,7 +617,8 @@
     vivid += (clamp((v - 9.5) / 5, 0, 1) - vivid) * e;
     lead += (clamp((v - 5) / 9, 0, 1) - lead) * (1 - Math.exp(-dt * 2));
     cam = camTarget();
-    if (mode === 'goal' || mode === 'fail') { const q = calm.matches ? 1 : clamp(endT / (mode === 'goal' ? 0.9 : 0.7), 0, 1); cam = lerp(cam, course.length - W / S * 0.34, q * q * (3 - 2 * q)); }
+    if (mode === 'goal' || mode === 'fail') { const q = calm.matches ? 1 : clamp(endT / (mode === 'goal' ? 0.9 : 0.7), 0, 1); cam = lerp(cam, course.length - W / S * 0.12, q * q * (3 - 2 * q)); }
+    oy = 0; oy = s.fall ? 0 : Math.max(0, 106 - Y(s.z, s.y));   // 頭が画面の上に出る分だけ下げる
     shake = Math.max(0, shake - dt * 4);
     phase += v * dt * 1.55;
 
@@ -615,11 +629,11 @@
     for (const h of hops) {
       h.t += dt; const q = h.t / 0.35; if (q > 1) continue;
       g.strokeStyle = COL.hero; g.lineWidth = 6 * (1 - q) + 1; g.beginPath();
-      g.ellipse(X(h.x, h.z), Y(h.z), 20 + (40 + 8 * Math.min(h.n, 8)) * q, 8 + (16 + 3 * Math.min(h.n, 8)) * q, 0, 0, 7); g.stroke();
+      g.ellipse(X(h.x, h.z), Y(h.z), 26 + (50 + 10 * Math.min(h.n, 8)) * q, 11 + (22 + 4 * Math.min(h.n, 8)) * q, 0, 0, 7); g.stroke();
     }
     hops = hops.filter(h => h.t < 0.35);
 
-    const a = Math.floor(cam) - 2, b = Math.ceil(cam + W / S) + 1, gh = ghostAt(), hr = rowOf(s.z), hc = s.x;
+    const a = Math.floor(cam) - 3, b = Math.ceil(cam + W / S) + 1, gh = ghostAt(), hr = rowOf(s.z), hc = s.x;
     for (let r = 3; r >= 0; r--) {
       const row = (from, to) => { for (let c = Math.max(a, from); c < Math.min(b, to); c++) { const t = cell(c, r); if (t === 'H') drawHurdle(c, r); else if (t === 'S') drawPickup(c, r); } };
       if (gh && rowOf(gh[2]) === r) drawGhost();
@@ -633,11 +647,11 @@
     }
     for (const p of parts) {
       p.t -= dt; p.vy -= 25 * dt; p.x += p.vx * dt; p.y = Math.max(0, p.y + p.vy * dt);
-      if (p.t > 0) disc(p.c, X(p.x, p.z), Y(p.z, p.y), 9 * p.t + 1);
+      if (p.t > 0) disc(p.c, X(p.x, p.z), Y(p.z, p.y), 12 * p.t + 1);
     }
     parts = parts.filter(p => p.t > 0);
     g.setTransform(k, 0, 0, k, 0, 0);
-    drawMap(); drawUI();
+    drawBand(); drawMap(); drawUI();
   }
 
   let last = 0, acc = 0;
@@ -645,14 +659,14 @@
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
     pollPad();
     if (!paused) {
-      clock += dt; acc += dt;
+      clock += dt; acc += dt * C.PACE;
       while (acc >= C.DT) {
         if (mode === 'ready') ghostRec = best && best.rec;   // 記録更新中に入れ替わらないよう出走時に固定
         update(); acc -= C.DT;
       }
       SND.music(mode === 'run' ? Math.max(s.vx, 1) : 0);
     }
-    render(paused ? 0 : dt);
+    render(paused ? 0 : dt * C.PACE);
     requestAnimationFrame(frame);
   }
 
