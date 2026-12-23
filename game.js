@@ -61,20 +61,51 @@
     if (e.code === 'KeyM') { if (!e.repeat) SND.toggle(); return; }
     const k = MAP[e.code]; if (!k) return;
     e.preventDefault(); if (e.repeat) return;
-    held.add(e.code); SND.unlock(); down(k);
+    touch = false; held.add(e.code); SND.unlock(); down(k);
   });
   addEventListener('keyup', e => held.delete(e.code));
-  addEventListener('blur', () => { held.clear(); if (mode === 'run') paused = true; });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'run') paused = true; });
+  const halt = () => { held.clear(); stick.id = null; taps.clear(); if (mode === 'run') paused = true; };
+  addEventListener('blur', halt);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) halt(); });
+
+  // タッチ: 左半分に置いた指で上下（左へ引くとブレーキ）、右半分でジャンプ。前へは自動で走る
+  let touch = matchMedia('(pointer: coarse)').matches;
+  const stick = { id: null, x: 0, y: 0, px: 0, py: 0 }, taps = new Map();   // 位置は CSS px
+  const BTN = 68, DEAD = 10, REACH = 20;
   cv.addEventListener('pointerdown', e => {
     SND.unlock();
-    if (e.clientX > innerWidth - 70 && e.clientY < 70) SND.toggle();
+    const x = e.clientX, y = e.clientY, fromRight = innerWidth - x;
+    if (fromRight < BTN && y < BTN) { if (e.pointerType !== 'mouse') touch = true; return SND.toggle(); }
+    if (e.pointerType === 'mouse') return;
+    touch = true;
+    if (mode === 'run' && fromRight < BTN * 2 && y < BTN) return down('R');
+    if (mode === 'goal' || mode === 'fail') return down('j');
+    const resumed = paused; paused = false;
+    if (x < innerWidth / 2 && stick.id === null) { stick.id = e.pointerId; stick.x = stick.px = x; stick.y = stick.py = y; }
+    else { taps.set(e.pointerId, [x, y]); if (!resumed) down('j'); }
   });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerId !== stick.id) return;
+    stick.px = e.clientX; stick.py = e.clientY;
+    // 中心は指に引きずられる。どこまで動かしても、少し戻すだけで切り返せる
+    stick.x = clamp(stick.x, stick.px - REACH, stick.px + REACH);
+    stick.y = clamp(stick.y, stick.py - REACH, stick.py + REACH);
+  });
+  const lift = e => { if (e.pointerId === stick.id) stick.id = null; taps.delete(e.pointerId); };
+  addEventListener('pointerup', e => { SND.unlock(); lift(e); });   // スマホは指を離したときに音の許可が下りる
+  addEventListener('pointercancel', lift);
+  cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });   // 画面端のスワイプや拡大を防ぐ
+  cv.addEventListener('contextmenu', e => { if (touch) e.preventDefault(); });
+  function readTouch() {
+    const x = stick.px - stick.x, y = stick.py - stick.y, steer = stick.id !== null;
+    const brake = steer && x < -DEAD * 1.6 && -x > Math.abs(y);
+    return { dx: brake ? -1 : steer || mode === 'run' ? 1 : 0, dz: steer && !brake && Math.abs(y) > DEAD ? -Math.sign(y) : 0, jump: taps.size > 0 };
+  }
 
   function down(k) {
     if (paused) { paused = false; if (k !== 'R') return; }
     if (k === 'R') return reset();
-    if ((mode === 'goal' || mode === 'fail') && k === 'j') { if (endT > 0.5) reset(); return; }
+    if ((mode === 'goal' || mode === 'fail') && k === 'j') { if (endT > (touch ? 1 : 0.5)) reset(); return; }
     if (k === 'j' && (mode === 'ready' || mode === 'run')) press = true;
   }
 
@@ -87,10 +118,10 @@
       l: b(14) || ax(0) < -0.4, r: b(15) || ax(0) > 0.4, u: b(12) || ax(1) < -0.4, d: b(13) || ax(1) > 0.4,
       j: b(0) || b(1), R: b(3) || b(9),
     };
-    for (const k in n) { if (n[k] && !pad[k]) down(k); pad[k] = n[k]; }
+    for (const k in n) { if (n[k] && !pad[k]) { touch = false; down(k); } pad[k] = n[k]; }
   }
   const on = k => pad[k] || [...held].some(c => MAP[c] === k);
-  const read = () => ({ dx: (on('r') ? 1 : 0) - (on('l') ? 1 : 0), dz: (on('u') ? 1 : 0) - (on('d') ? 1 : 0), jump: !!on('j') });
+  const read = () => touch ? readTouch() : ({ dx: (on('r') ? 1 : 0) - (on('l') ? 1 : 0), dz: (on('u') ? 1 : 0) - (on('d') ? 1 : 0), jump: !!on('j') });
 
   // ---- 更新 ----
   function update() {
@@ -141,11 +172,13 @@
   }
 
   // ---- 画面 ----
-  let W = 960, H = 540, k = 1, fy = 440;
+  let W = 960, H = 540, k = 1, fy = 440, u = 1;   // u: CSS 1px が仮想画面で何pxか
   function resize() {
     const r = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
-    cv.width = w * r; cv.height = h * r;
-    k = Math.min(w / 800, h / 540); W = w / k; H = h / k; k *= r;
+    cv.width = w * r; cv.height = h * r; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    const flip = W > H !== w > h;
+    k = Math.min(w / 800, h / 540); u = 1 / k; W = w / k; H = h / k; k *= r;
+    if (touch && flip) halt();   // 持ち替え中は止める
     fy = H / 2 + 165;
   }
   addEventListener('resize', resize);
@@ -427,13 +460,20 @@
     line(COL.ink, 4.5, p); line(COL.ink, 4.5, [[x + 15, y - 7], [x + 26, y], [x + 29, y - 13]]);
   }
   function jumpKey(x, y, hot) {
-    if (pad.on) { disc(COL.ink, x, y, 21); disc(hot ? COL.boost : COL.white, x, y, 18); disc(COL.ink, x, y, 6); }
+    if (touch) finger(x, y - 12, hot);
+    else if (pad.on) { disc(COL.ink, x, y, 21); disc(hot ? COL.boost : COL.white, x, y, 18); disc(COL.ink, x, y, 6); }
     else { keycap(x, y, 130, hot); line(COL.ink, 4, [[x - 24, y - 1], [x - 24, y + 6], [x + 24, y + 6], [x + 24, y - 1]]); }
   }
-  function retryIcon(x, y, r) {
-    g.strokeStyle = COL.ink; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.arc(x, y, r, -0.6, 4.4); g.stroke();
+  // 指。(x, y) が指先
+  function finger(x, y, hot) {
+    disc(COL.ink, x, y + 6, hot ? 25 : 21); disc(hot ? COL.boost : COL.white, x, y + 6, hot ? 22 : 18);
+    rr(COL.ink, x - 11, y - 4, 22, 46, 11); rr(COL.ink, x - 15, y + 20, 38, 32, 12);
+    rr(COL.white, x - 11, y + 24, 30, 24, 8); rr(COL.white, x - 7, y, 14, 40, 7);
+  }
+  function retryIcon(x, y, r, c) {
+    c = c || COL.ink; g.strokeStyle = c; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.arc(x, y, r, -0.6, 4.4); g.stroke();
     const ex = x + Math.cos(-0.6) * r, ey = y + Math.sin(-0.6) * r;
-    poly(COL.ink, ex - 12, ey + 1, ex + 9, ey + 5, ex + 5, ey - 15);
+    poly(c, ex - 12, ey + 1, ex + 9, ey + 5, ex + 5, ey - 15);
   }
   function crown(x, y, c) { poly(c, x - 15, y + 10, x - 17, y - 9, x - 7, y, x, y - 13, x + 7, y, x + 17, y - 9, x + 15, y + 10); }
   function digits(t, x, y, size, c) {
@@ -443,14 +483,22 @@
   function drawUI() {
     const top = fy - 400, beat = Math.floor(clock * 2) % 2 === 0;
     const cx = mode === 'goal' || mode === 'fail' ? W - 240 : W / 2;   // ゴールの線・ゴースト・電車を隠さない
-    if (mode === 'ready') {
+    if (mode === 'ready' && best) { crown(cx - 62, top + 14, COL.ink); digits(best.time, cx + 14, top + 16, 36, COL.ink); }
+    if (mode === 'ready' && touch) {   // 左右それぞれの側に、その側の操作を出す
+      const q = clamp(u, 1, 1.7), y = top + 120, move = Math.sin(clock * 3), up = move > 0.3, dn = move < -0.3;
+      for (const side of [0, 1]) {
+        g.save(); g.translate(W * (side ? 0.76 : 0.24), y); g.scale(q, q);
+        if (side) { jumpArc(0, -38); finger(0, -8, !beat); }
+        else { arrow(-62, 0, Math.PI); arrow(-44, -42, -Math.PI / 2, up ? COL.route : COL.ink); arrow(-44, 42, Math.PI / 2, dn ? COL.route : COL.ink); finger(0, -14 - move * 22, up || dn); }
+        g.restore();
+      }
+    } else if (mode === 'ready') {
       const x = cx - 100, y = top + 120;
       keycap(x, y - 48, 40); arrow(x, y - 48, -Math.PI / 2);
       keycap(x - 52, y, 40); arrow(x - 52, y, Math.PI);
       keycap(x, y, 40); arrow(x, y, Math.PI / 2);
       keycap(x + 52, y, 40, beat); arrow(x + 52, y, 0);
       jumpArc(x + 210, y - 34); jumpKey(x + 210, y, !beat);
-      if (best) { crown(cx - 62, top + 14, COL.ink); digits(best.time, cx + 14, top + 16, 36, COL.ink); }
     }
     if ((mode === 'goal' || mode === 'fail') && endT > 0.3) {
       const goal = mode === 'goal', h = goal ? 156 : 84, y = top - 24;
@@ -464,10 +512,24 @@
     }
     if (paused) { rr(COL.ink, cx - 50, top + 90, 100, 100, 24); g.fillStyle = COL.white; g.fillRect(cx - 24, top + 115, 16, 50); g.fillRect(cx + 8, top + 115, 16, 50); }
     // 音
-    const c = vivid > 0.5 ? COL.white : COL.ink, mx = W - 34, my = 32;
+    const c = vivid > 0.5 ? COL.white : COL.ink, mx = 0, my = 0, q = touch ? u : 1;
+    if (touch && mode === 'run') {
+      g.save(); g.scale(u, u);
+      g.save(); g.translate(W / u - BTN * 1.5, 33); g.scale(0.7, 0.7); retryIcon(0, 0, 17, c); g.restore();
+      // 触れている指のまわり
+      g.globalAlpha = 0.3;
+      if (stick.id !== null) {
+        disc(COL.white, stick.x, stick.y, 48); g.globalAlpha = 0.55;
+        g.strokeStyle = COL.ink; g.lineWidth = 3; g.beginPath(); g.arc(stick.x, stick.y, 48, 0, 7); g.stroke(); disc(COL.ink, stick.px, stick.py, 20);
+      }
+      for (const [x, y] of taps.values()) { g.globalAlpha = 0.3; disc(COL.white, x, y, 40); g.globalAlpha = 0.55; g.strokeStyle = COL.ink; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 40, 0, 7); g.stroke(); }
+      g.restore();
+    }
+    g.save(); g.translate(W - 34 * q, 32 * q); g.scale(q, q);
     poly(c, mx - 14, my - 5, mx - 7, my - 5, mx + 1, my - 12, mx + 1, my + 12, mx - 7, my + 5, mx - 14, my + 5);
     if (SND.muted) { line(c, 3, [[mx + 7, my - 5], [mx + 17, my + 5]]); line(c, 3, [[mx + 17, my - 5], [mx + 7, my + 5]]); }
     else { g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.arc(mx + 2, my, 8, -0.8, 0.8); g.stroke(); g.beginPath(); g.arc(mx + 2, my, 14, -0.8, 0.8); g.stroke(); }
+    g.restore();
   }
 
   function render(dt) {
@@ -528,5 +590,5 @@
   }
 
   resize(); reset(); requestAnimationFrame(frame);
-  window.GAME = { get state() { return { mode, paused, x: s.x, y: s.y, z: s.z, vx: s.vx, t: s.t, board: s.board, floor: cell(Math.floor(s.x), rowOf(s.z)), best: best && best.time, result, clock: raceT(), ghost: ghostAt(), train: trainPos(raceT()) }; } };
+  window.GAME = { get state() { return { mode, paused, touch, x: s.x, y: s.y, z: s.z, vx: s.vx, t: s.t, board: s.board, floor: cell(Math.floor(s.x), rowOf(s.z)), best: best && best.time, result, clock: raceT(), ghost: ghostAt(), train: trainPos(raceT()) }; } };
 })();

@@ -20,7 +20,7 @@
       const d = noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ac.state === 'suspended') ac.resume();
+    if (ac.state !== 'running') ac.resume();   // iOS は 'interrupted' になることもある
   }
 
   function tone(type, f0, f1, t, dur, vol) {
