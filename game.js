@@ -28,8 +28,12 @@
   // ---- 進行 ----
   let mode, s, rec, tick, endT, press = false, lead, vivid = 0, shake = 0, cam = 0, phase = 0, clock = 0;
   let loose = null, result = null, paused = false, parts = [], hops = [], scarf = [];
-  let best = null;
+  let best = null;   // time: 自己ベスト、rec と ghost: ゴーストの走りとそのタイム（消すと、次の完走が新しいゴーストになる）
   try { best = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (best && best.rec && !best.ghost) best.ghost = best.time;
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) {} };
+  let ghostOn = true, menu = null;   // menu: 開いているときだけ { sel, armed }
+  try { ghostOn = localStorage.getItem('run.ghost') !== '0'; } catch (e) {}
 
   function reset() {
     mode = 'ready'; s = newState(); rec = []; tick = 0; endT = 0; press = false;
@@ -42,11 +46,9 @@
   function finish() {
     mode = 'goal'; endT = 0;
     const old = best ? best.time : null, isBest = old === null || s.finish < old;
-    result = { time: s.finish, old, isBest };
-    if (isBest) {
-      best = { time: s.finish, rec };
-      try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) {}
-    }
+    const ghost = best && best.rec ? best.ghost : null, lead = ghost === null || s.finish < ghost;
+    result = { time: s.finish, old, isBest, ghost };
+    if (isBest || lead) { best = { time: isBest ? s.finish : old, rec: lead ? rec : best.rec, ghost: lead ? s.finish : ghost }; save(); }
   }
 
   // ---- 入力 ----
@@ -54,7 +56,7 @@
   const MAP = {
     ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd',
     KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd', Space: 'j', KeyZ: 'j', KeyJ: 'j', Enter: 'j',
-    KeyR: 'R', Backspace: 'R',
+    KeyR: 'R', Backspace: 'R', KeyO: 'O', Escape: 'X',
   };
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -75,9 +77,18 @@
   cv.addEventListener('pointerdown', e => {
     SND.unlock();
     const x = e.clientX, y = e.clientY, fromRight = innerWidth - x;
-    if (fromRight < BTN && y < BTN) { if (e.pointerType !== 'mouse') touch = true; return SND.toggle(); }
+    if (e.pointerType !== 'mouse') touch = true;
+    const corner = touch ? BTN : BTN / u;
+    if (fromRight < corner && y < corner) return SND.toggle();
+    if (mode === 'ready' && x < corner && y < corner) return down('O');
+    if (menu) {
+      const i = [0, 1].find(n => { const b = menuBtn(n); return Math.abs(x * u - b.x) < b.w / 2 && Math.abs(y * u - b.y) < b.h / 2; });
+      if (i !== undefined) return choose(i);
+      const b = menuBtn(0), far = Math.abs(x * u - W / 2) > b.w + b.q * 30 || Math.abs(y * u - b.y) > b.h / 2 + b.q * 20;
+      if (far) menu = null;
+      return;
+    }
     if (e.pointerType === 'mouse') return;
-    touch = true;
     if (mode === 'run' && fromRight < BTN * 2 && y < BTN) return down('R');
     if (mode === 'goal' || mode === 'fail') return down('j');
     const resumed = paused; paused = false;
@@ -102,21 +113,41 @@
     return { dx: brake ? -1 : steer || mode === 'run' ? 1 : 0, dz: steer && !brake && Math.abs(y) > DEAD ? -Math.sign(y) : 0, jump: taps.size > 0 };
   }
 
+  // ---- オプション（出走前だけ開ける） ----
+  const menuBtn = i => { const q = clamp(u, 1, 1.6); return { q, w: 150 * q, h: 130 * q, x: W / 2 + (i ? 85 : -85) * q, y: H / 2 - 10 }; };
+  const armed = () => menu && clock < menu.armed;
+  function choose(i) {
+    if (i === 0) {
+      ghostOn = !ghostOn; menu.armed = 0; SND.play(ghostOn ? 'respawn' : 'ditch');
+      try { localStorage.setItem('run.ghost', ghostOn ? '1' : '0'); } catch (e) {}
+    } else if (best && best.rec) {   // 1回目で確認、2回目で消す
+      if (armed()) { best.rec = best.ghost = null; save(); menu.armed = 0; SND.play('fall'); }
+      else { menu.armed = clock + 4; SND.play('land'); }
+    }
+    menu.sel = i;
+  }
   function down(k) {
+    if (k === 'O' || k === 'X') { if (menu) menu = null; else if (k === 'O' && mode === 'ready') menu = { sel: 0, armed: 0 }; return; }
+    if (menu) {
+      if (k === 'l' || k === 'r') { menu.sel = k === 'r' ? 1 : 0; menu.armed = 0; }
+      else if (k === 'j') choose(menu.sel);
+      else if (k === 'R') menu = null;
+      return;
+    }
     if (paused) { paused = false; if (k !== 'R') return; }
     if (k === 'R') return reset();
     if ((mode === 'goal' || mode === 'fail') && k === 'j') { if (endT > (touch ? 1 : 0.5)) reset(); return; }
     if (k === 'j' && (mode === 'ready' || mode === 'run')) press = true;
   }
 
-  const pad = { on: false, l: 0, r: 0, u: 0, d: 0, j: 0, R: 0 };
+  const pad = { on: false, l: 0, r: 0, u: 0, d: 0, j: 0, R: 0, O: 0 };
   function pollPad() {
     const p = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(x => x && x.connected);
     pad.on = !!p;
     const b = i => p && p.buttons[i] && p.buttons[i].pressed, ax = i => (p && p.axes[i]) || 0;
     const n = {
       l: b(14) || ax(0) < -0.4, r: b(15) || ax(0) > 0.4, u: b(12) || ax(1) < -0.4, d: b(13) || ax(1) > 0.4,
-      j: b(0) || b(1), R: b(3) || b(9),
+      j: b(0) || b(1), R: b(3) || b(9), O: b(8),
     };
     for (const k in n) { if (n[k] && !pad[k]) { touch = false; down(k); } pad[k] = n[k]; }
   }
@@ -127,13 +158,14 @@
   function update() {
     let i = read(); i.press = press; press = false;
     if (mode === 'ready') {
+      if (menu) return;
       if (i.dx > 0 || i.dz || i.press) mode = 'run'; else return;
     }
     if (mode === 'goal' || mode === 'fail') {
       const was = raceT(); endT += C.DT;
       if (mode === 'goal') {
         const passed = t => was < t && raceT() >= t;
-        if (result.old && passed(result.old)) SND.play('respawn');
+        if (ghostOn && result.ghost && passed(result.ghost)) SND.play('respawn');
         if (passed(C.LIMIT)) SND.play('station');
         if (!s.ground) s.vx = Math.min(s.vx, 9);
       }
@@ -382,12 +414,12 @@
     g.save(); g.globalAlpha = 1;
     const gc = mix('#8FB2F7', '#BFD3FB', vivid), up = p[4] && (st < 2 || st === 4);
     if (up) drawBoard(X(x, z), Y(z, y), 0, gc, false);
-    figure(X(x, z), Y(z, y) - (up ? 14 : 0), up && st < 2 ? 'skate' : ['run', 'air', 'stun', 'fall', result && result.isBest ? 'lose' : 'win'][st], x * 1.55, 10, 1, gc, false);
+    figure(X(x, z), Y(z, y) - (up ? 14 : 0), up && st < 2 ? 'skate' : ['run', 'air', 'stun', 'fall', result && result.time < result.ghost ? 'lose' : 'win'][st], x * 1.55, 10, 1, gc, false);
     g.restore();
   }
   let ghostRec = null;
   function ghostAt() {
-    if (!ghostRec || mode === 'ready') return null;
+    if (!ghostRec || !ghostOn || mode === 'ready') return null;
     const f = raceT() * 30, i = Math.floor(f), n = ghostRec.length - 1;
     if (i >= n) {   // 記録の終わり = ゴール。線の少し先まで流して止まる
       const p = ghostRec[n], v = Math.max(3, (p[0] - ghostRec[n - 1][0]) * 30), d = Math.max(0.5, course.length + 4 - p[0]);
@@ -476,6 +508,35 @@
     poly(c, ex - 12, ey + 1, ex + 9, ey + 5, ex + 5, ey - 15);
   }
   function crown(x, y, c) { poly(c, x - 15, y + 10, x - 17, y - 9, x - 7, y, x, y - 13, x + 7, y, x + 17, y - 9, x + 15, y + 10); }
+  function gear(x, y, c) {
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; line(c, 6, [[x + Math.cos(a) * 9, y + Math.sin(a) * 9], [x + Math.cos(a) * 13, y + Math.sin(a) * 13]]); }
+    g.strokeStyle = c; g.lineWidth = 6; g.beginPath(); g.arc(x, y, 8, 0, 7); g.stroke();
+  }
+  function eye(x, y, open, c) {
+    g.strokeStyle = c; g.lineWidth = 4.5; g.beginPath(); g.moveTo(x - 24, y); g.quadraticCurveTo(x, y - 27, x + 24, y); g.quadraticCurveTo(x, y + 27, x - 24, y); g.stroke();
+    disc(c, x, y, 7);
+    if (!open) { line(COL.white, 13, [[x - 20, y + 18], [x + 20, y - 18]]); line(COL.hero, 5.5, [[x - 20, y + 18], [x + 20, y - 18]]); }
+  }
+  function trash(x, y, c) {
+    line(c, 4.5, [[x - 18, y - 15], [x + 18, y - 15]]); line(c, 4.5, [[x - 6, y - 16], [x - 6, y - 22], [x + 6, y - 22], [x + 6, y - 16]]);
+    line(c, 4.5, [[x - 14, y - 14], [x - 11, y + 20], [x + 11, y + 20], [x + 14, y - 14]]);
+    for (const o of [-4.5, 4.5]) line(c, 3.5, [[x + o, y - 5], [x + o, y + 11]]);
+  }
+  function drawMenu() {
+    g.globalAlpha = 0.55; g.fillStyle = COL.ink; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+    const p = menuBtn(0), has = !!(best && best.rec), sure = armed();
+    g.save(); g.translate(W / 2, p.y); g.scale(p.q, p.q);
+    rr(COL.ink, -185, -90, 370, 180, 28); rr(COL.white, -180, -85, 360, 170, 24);
+    for (const i of [0, 1]) {
+      const x = i ? 85 : -85, body = i && sure ? COL.hero : COL.pale;
+      if (!touch && menu.sel === i) rr(COL.boost, x - 81, -71, 162, 142, 22);
+      rr(body, x - 75, -65, 150, 130, 16);
+      if (i && sure) { trash(x - 28, 2, COL.white); g.fillStyle = COL.white; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 74px ${FONT}`; g.fillText('?', x + 32, 4); continue; }
+      if (!i || has) figure(x - 36, 38, 'run', 0.9, 10, 1, i || ghostOn ? '#6E97F2' : '#C6D0E2', false);
+      if (i) trash(has ? x + 34 : x, 2, has ? COL.ink : '#B4BDCA'); else eye(x + 34, 0, ghostOn, COL.ink);
+    }
+    g.restore();
+  }
   function digits(t, x, y, size, c) {
     g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText(t.toFixed(2), x, y);
   }
@@ -512,7 +573,7 @@
     }
     if (paused) { rr(COL.ink, cx - 50, top + 90, 100, 100, 24); g.fillStyle = COL.white; g.fillRect(cx - 24, top + 115, 16, 50); g.fillRect(cx + 8, top + 115, 16, 50); }
     // 音
-    const c = vivid > 0.5 ? COL.white : COL.ink, mx = 0, my = 0, q = touch ? u : 1;
+    const c = vivid > 0.5 || menu ? COL.white : COL.ink, mx = 0, my = 0, q = touch ? u : 1;
     if (touch && mode === 'run') {
       g.save(); g.scale(u, u);
       g.save(); g.translate(W / u - BTN * 1.5, 33); g.scale(0.7, 0.7); retryIcon(0, 0, 17, c); g.restore();
@@ -523,6 +584,12 @@
         g.strokeStyle = COL.ink; g.lineWidth = 3; g.beginPath(); g.arc(stick.x, stick.y, 48, 0, 7); g.stroke(); disc(COL.ink, stick.px, stick.py, 20);
       }
       for (const [x, y] of taps.values()) { g.globalAlpha = 0.3; disc(COL.white, x, y, 40); g.globalAlpha = 0.55; g.strokeStyle = COL.ink; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 40, 0, 7); g.stroke(); }
+      g.restore();
+    }
+    if (menu) drawMenu();
+    if (mode === 'ready') {   // 左上: オプションを開く／閉じる
+      g.save(); g.translate(34 * q, 32 * q); g.scale(q, q);
+      if (menu) { line(COL.white, 6, [[-11, -11], [11, 11]]); line(COL.white, 6, [[11, -11], [-11, 11]]); } else gear(0, 0, c);
       g.restore();
     }
     g.save(); g.translate(W - 34 * q, 32 * q); g.scale(q, q);
@@ -590,5 +657,5 @@
   }
 
   resize(); reset(); requestAnimationFrame(frame);
-  window.GAME = { get state() { return { mode, paused, touch, x: s.x, y: s.y, z: s.z, vx: s.vx, t: s.t, board: s.board, floor: cell(Math.floor(s.x), rowOf(s.z)), best: best && best.time, result, clock: raceT(), ghost: ghostAt(), train: trainPos(raceT()) }; } };
+  window.GAME = { get state() { return { mode, paused, touch, ghostOn, menu, armed: !!armed(), hasGhost: !!(best && best.rec), ghostTime: best && best.ghost, x: s.x, y: s.y, z: s.z, vx: s.vx, t: s.t, board: s.board, floor: cell(Math.floor(s.x), rowOf(s.z)), best: best && best.time, result, clock: raceT(), ghost: ghostAt(), train: trainPos(raceT()) }; } };
 })();
