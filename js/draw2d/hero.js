@@ -20,7 +20,7 @@
     const sw = !!(flags & 4);
     const rp = !!(flags & 8);
     const pose = up && st < 2 ? 'skate' : gl ? 'glide' : ['run', 'air', 'stun', 'fall', G.result && G.result.time < G.result.ghost ? 'lose' : 'win'][st];
-    return { x, y, z, up, pose, ph: x * 1.55, opts: { ghost: true, swing: sw ? 0.14 : 0, reap: rp ? 1 : 0, glideT: gl ? 0.3 : 0 } };
+    return { x, y, z, up, pose, ph: st === 2 ? p[5] : x * 1.55, opts: { ghost: true, swing: sw ? 0.14 : 0, reap: rp ? 1 : 0, glideT: gl ? 0.3 : 0 } };
   }
   function drawGhost() {
     const l = ghostLook(); if (!l) return;
@@ -38,7 +38,7 @@
     if (G.mode === 'ready') pose = 'idle';
     else if (G.mode === 'count') pose = 'set';
     else if (G.s.fall) { pose = 'fall'; ph = -G.s.y * 0.5; }
-    else if (G.s.stun > 0) { pose = 'stun'; ph = (1 - G.s.stun / C.STUN) * Math.PI * 2; }
+    else if (G.s.stun > 0) { pose = 'stun'; ph = 1 - G.s.stun / C.STUN; }
     else if (!G.s.ground) pose = G.s.glide ? 'glide' : 'air';
     else if (G.mode === 'goal') pose = G.s.vx < 0.4 ? 'win' : 'brake';
     else if (G.mode === 'fail') pose = G.s.vx < 0.4 ? 'lose' : 'brake';

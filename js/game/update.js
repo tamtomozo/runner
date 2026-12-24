@@ -4,6 +4,13 @@
   const { C, course, cell, rowOf, step } = SIM;
   const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, trainClock, finish, burst, read } = RUN;
 
+  // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
+  function tumbled(was) {
+    const slam = C.STUN * (1 - RUN.SLAM);
+    if (was > slam && G.s.stun <= slam) { triggerAct('slam', 0.16); G.shake = 0.9; SND.play('slam'); dust(14, COL.bone); }
+    if (was > 0 && G.s.stun <= 0 && G.s.ground) { triggerAct('getup', 0.24); dust(6, COL.boneShade); }
+  }
+
   // ---- 更新 ----
   function update() {
     let i = read(); i.press = G.press; G.press = false;
@@ -40,7 +47,8 @@
       i = { dx: 0, dz: 0, jump: false, press: false }; G.zMove = 0;
       if (G.s.ground && !G.s.fall && G.s.wait <= 0) {
         const brake = G.mode === 'goal' ? Math.max(4, G.s.vx * G.s.vx / (2 * Math.max(0.5, course.length + STOP - G.s.x))) : 11;
-        G.s.vx = Math.max(0, G.s.vx - brake * C.DT); G.s.x += G.s.vx * C.DT; G.s.t += C.DT; G.s.stun = 0; G.s.landT += C.DT;
+        G.s.vx = Math.max(0, G.s.vx - brake * C.DT); G.s.x += G.s.vx * C.DT; G.s.t += C.DT; G.s.landT += C.DT;
+        const was = G.s.stun; G.s.stun = Math.max(0, was - C.DT); tumbled(was);   // 転んだまま終わったら、起き上がるところまで見せる
         G.s.reap = Math.max(0, G.s.reap - C.DT); G.s.swing = Math.max(0, G.s.swing - C.DT);
         if (G.s.vx >= 0.4) {
           G.wasBrake = true;
@@ -64,9 +72,10 @@
         return;
       }
     }
-    const wasGlide = G.s.glide;
+    const wasGlide = G.s.glide, wasStun = G.s.stun;
     G.zMove = G.s.stun > 0 ? 0 : i.dz;
     const ev = []; step(G.s, i, ev);
+    tumbled(wasStun);
     if (wasGlide && !G.s.glide && !G.s.ground && !G.s.fall) triggerAct('glideOut', 0.09);
     G.tick++;
     if (G.mode === 'run' && G.s.t * 30 >= G.rec.length) {   // ゲーム内の1/30秒ごと
@@ -74,7 +83,7 @@
       G.rec.push([+G.s.x.toFixed(2), +G.s.y.toFixed(2), +G.s.z.toFixed(2), G.s.fall ? 3 : G.s.stun > 0 ? 2 : G.s.ground ? 0 : 1, flags]);
     }
     for (const e of ev) {
-      if (G.mode !== 'run' && e !== 'land') continue;
+      if (G.mode !== 'run' && e !== 'land' || e === 'land' && G.s.stun > 0) continue;   // 転倒中の着地は tumbled() が受け持つ
       SND.play(e, G.s.chain);
       if (e === 'jump') { triggerAct('jump', 0.15); dust(4, COL.bone); }
       if (e === 'hop') { triggerAct('hop', 0.16); G.hops.push({ x: G.s.x, z: G.s.z, t: 0, n: G.s.chain }); burst(6, COL.soul); dust(4, COL.soul); }

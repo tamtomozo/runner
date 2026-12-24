@@ -31,16 +31,17 @@
     const reap = opts.reap || 0;
     const swing = opts.swing || 0;
     const glideT = opts.glideT || 0;
-    const { lean, hipY, legs, arms, jumpOff, flexF, scX, scY, visY, bank } = bodyPose(pose, ph, speed, vy, opts);
+    const { lean, hipY, legs, arms, jumpOff, flexF, scX, scY, visY, bank, spin } = bodyPose(pose, ph, speed, vy, opts);
     const limb = (x, y, a, b, l1, l2) => {
       const kx = x + Math.sin(a) * l1, ky = y + Math.cos(a) * l1;
       return [[x, y], [kx, ky], [kx + Math.sin(b) * l2, ky + Math.cos(b) * l2]];
     };
 
     g.save(); g.translate(px, py - jumpOff * size + visY * size); g.rotate(bank); g.scale(size * scX, size * scY);
-    if (pose === 'stun' || pose === 'fall') { g.translate(0, -28); g.rotate(ph); g.translate(0, 28); }
-
     const hx = -2, hy = -hipY;
+    if (pose === 'fall') { g.translate(0, -28); g.rotate(ph); g.translate(0, 28); }
+    if (spin) { g.translate(hx, hy); g.rotate(spin); g.translate(-hx, -hy); }   // 転倒は腰を軸に回る
+
     const sx = hx + Math.sin(lean) * 25, sy = hy - Math.cos(lean) * 25;
     const head = [sx + Math.sin(lean) * 14 + 2, sy - 13];
     const armBack = limb(sx, sy + 3, arms[1][0], arms[1][1], 13, 12);
@@ -189,7 +190,7 @@
         disc(COL.ink, hx0 + 6.5, hy0 + 6.1, 3.2);
         disc(COL.vermilion, hx0 + 6.5, hy0 + 6.3, 2.5);
         line(COL.white, 1.4, [[hx0 + 4.4, hy0 + 4.9], [hx0 + 8.6, hy0 + 4.9]]);
-      } else if (pose === 'glide' || pose === 'air' || (pose === 'set' && G.countNum === 1)) {
+      } else if (pose === 'glide' || pose === 'air' || pose === 'stun' || (pose === 'set' && G.countNum === 1)) {
         // 「うわぁぁ！」と焦る丸い口
         disc(COL.ink, hx0 + 6.5, hy0 + 6.2, 2.3);
         disc(COL.vermilion, hx0 + 6.5, hy0 + 6.7, 1.3);
@@ -204,7 +205,8 @@
       g.restore();
     }
     g.restore();
-    return [px + sx * size * scX, py - jumpOff * size + visY * size + (sy - 2) * size * scY];
+    const nx = sx - hx, ny = sy - 2 - hy, c = Math.cos(spin), s = Math.sin(spin);
+    return [px + (hx + nx * c - ny * s) * size * scX, py - jumpOff * size + visY * size + (hy + nx * s + ny * c) * size * scY];
   }
 
   Object.assign(RUN, { figure, sweat });

@@ -232,7 +232,7 @@
           s.vx = Math.min(C.MAX, Math.max(s.vx + C.REAP_BOOST, C.RUN + 1.5));
           ev.push('reap');
         } else if (Math.abs(off) < 0.3) {
-          s.hit.push(id); s.stun = C.STUN; s.vx = 2.5; s.chain = 0; s.buf = 9; s.reap = 0;
+          s.hit.push(id); s.stun = C.STUN; s.vx = 2.5; s.vy = Math.min(s.vy, 0); s.chain = 0; s.buf = 9; s.reap = 0;
           ev.push('hit'); drop(s, ev);
         }
       }

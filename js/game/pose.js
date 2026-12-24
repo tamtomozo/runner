@@ -4,15 +4,54 @@
   const { C } = SIM;
   const G = RUN.G, { clamp, lerp } = RUN;
 
+  // ---- 転倒: 足を取られて前へ宙返り → 背中から落ちて大の字 → 足を振って起き上がり、低い姿勢から走り出す ----
+  // 進み具合 k は 0〜1（C.STUN の長さ）。手足は体から見た角度で、[k, 傾き, 前脚2, 後脚2, 前腕2, 後腕2]
+  const SLAM = 0.4, WAKE = 0.66;   // 背中が地面に着くとき、起き上がり始めるとき
+  const TUMBLE = [
+    [0.00, 0.35, -0.7, -1.5, 0.5, -0.4, 1.9, 2.2, -1.4, -1.0],
+    [0.16, 0.50, 0.9, -0.7, -0.3, -0.9, 2.9, 3.1, 1.6, 2.2],
+    [0.32, 0.00, 0.6, 0.3, -0.4, -0.6, 2.4, 2.6, 0.9, 1.5],
+    [SLAM, -0.05, 1.3, 0.9, 0.9, 0.3, 2.4, 2.2, 0.7, 1.0],
+    [0.48, 0.00, 0.7, 0.1, 0.4, -0.2, 2.9, 3.0, 0.3, 0.2],
+    [0.54, 0.05, 0.15, 0.1, 0.55, -0.5, 2.95, 3.05, 0.15, 0.25],
+    [WAKE, 0.05, 0.18, 0.1, 0.6, -0.55, 2.95, 3.05, 0.15, 0.25],
+    [0.76, 0.50, 2.0, 0.7, 1.8, 0.4, 1.3, 1.6, 0.9, 1.3],
+    [0.88, 0.70, 1.5, -0.7, 0.9, -1.3, 1.2, 1.9, -0.6, 0.4],
+    [1.00, 0.50, 1.0, -0.35, -0.3, -1.2, -0.8, 0.9, 0.9, 2.4],
+  ];
+  const ease = (k, a, b) => { const t = clamp((k - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  function tumble(k) {
+    let i = 0; while (i < TUMBLE.length - 2 && k > TUMBLE[i + 1][0]) i++;
+    const a = TUMBLE[i], b = TUMBLE[i + 1], t = clamp((k - a[0]) / (b[0] - a[0]), 0, 1), v = a.map((x, j) => lerp(x, b[j], t));
+    const back = Math.PI * 1.5;   // 前へ 3/4 回ると仰向けになる
+    return {
+      lean: v[1], legs: [[v[2], v[3]], [v[4], v[5]]], arms: [[v[6], v[7]], [v[8], v[9]]],
+      spin: back * Math.min(1, k / SLAM) - 0.28 * ease(k, WAKE, 0.76) + (Math.PI * 0.5 + 0.28) * ease(k, 0.75, 1),
+      hop: k < SLAM ? Math.sin(k / SLAM * Math.PI) * 30 : k < 0.54 ? Math.sin((k - SLAM) / (0.54 - SLAM) * Math.PI) * 8 : 0,   // 跳ね上がりと、落ちたあとの弾み
+      splay: ease(k, 0.28, SLAM) - ease(k, WAKE, 0.76),   // 大の字の開き具合（3D版で使う）
+    };
+  }
+  // 転倒中の腰の高さ: 体のいちばん低いところが地面に着く高さ
+  function tumbleHip(lean, legs, arms, spin) {
+    const c = Math.cos(spin), s = Math.sin(spin), sx = Math.sin(lean) * 25, sy = -Math.cos(lean) * 25;
+    let h = 8; const low = (x, y, r) => { h = Math.max(h, x * s + y * c + r); };
+    low(sx, sy, 8); low(sx + Math.sin(lean) * 14 + 2, sy - 13, 12);
+    for (const [x, y, l1, l2, r, [a, b]] of [...legs.map(q => [0, 0, 16, 17, 1 + 3 * Math.abs(s), q]), ...arms.map(q => [sx, sy + 3, 13, 12, 3, q])]) {
+      const kx = x + Math.sin(a) * l1, ky = y + Math.cos(a) * l1;
+      low(kx, ky, 5); low(kx + Math.sin(b) * l2, ky + Math.cos(b) * l2, r);
+    }
+    return h;
+  }
+
   // ---- 主人公：かっこ悪い完全防備の脱出者（ヘルメット・ひざ/ひじサポーター・ゴーグル） ----
-  // pose: run air glide skate stun fall idle set win lose
+  // pose: run air glide skate stun fall idle set win lose。ph は走りの位相（stun のときは転倒の進み具合 0〜1）
   // 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。2Dの figure と3Dの js/draw3d/hero.js が同じものを使う
   function bodyPose(pose, ph, speed, vy, opts) {
     const ghost = !!opts.ghost, swing = opts.swing || 0;
     const wt = opts.winT === undefined ? 1 : opts.winT;
 
     const u = clamp(speed / 10, 0, 1.5);
-    let lean = 0.08 + 0.16 * u, hipY = 30, jumpOff = 0, skateC = -1, flexF = 0, legs, arms;
+    let lean = 0.08 + 0.16 * u, hipY = 30, jumpOff = 0, skateC = -1, flexF = 0, spin = 0, hop = 0, splay = 0, legs, arms;
     const sw = 0.38 + 0.55 * Math.min(u, 1.1);
     const leg = q => { const a = Math.sin(q) * sw + 0.08; return [a, a - 0.32 - Math.max(0, Math.cos(q)) * 1.45 * Math.min(1, u + 0.2)]; };
     // かっこ悪いドタバタ腕振り（肘を曲げてバタバタ走る）
@@ -27,6 +66,8 @@
         const fl = (1 - clamp(swing / C.SWING_DUR, 0, 1)) * Math.PI * 3;
         arms = [[fl, fl + 0.4], [-fl + 1.4, -fl + 1.8]];
       }
+    } else if (pose === 'stun') {
+      ({ lean, legs, arms, spin, hop, splay } = tumble(ph));
     } else if (pose === 'glide') {
       // 必死に両腕をバタバタさせて空中で踏ん張るかっこ悪い滑空
       const flap = Math.sin(G.clock * 24) * 0.65;
@@ -245,14 +286,26 @@
         } else if (G.act.type === 'hit') {
           const e = Math.sin(clamp(at / ad, 0, 1) * Math.PI);
           scX = 1 - 0.18 * e; scY = 1 + 0.18 * e;
+        } else if (G.act.type === 'slam') {
+          // 背中から落ちて、べちゃっとつぶれる
+          const e = Math.sin(clamp(at / ad, 0, 1) * Math.PI);
+          scX = 1 + 0.20 * e; scY = 1 - 0.30 * e;
+        } else if (G.act.type === 'getup') {
+          // 起き上がった低い姿勢のまま、前のめりに走り出す
+          const e = 1 - clamp(at / ad, 0, 1);
+          lean += 0.4 * e; hipY -= 4 * e * (1 - e) * 2;
         }
       }
       G.anim.sx = lerp(G.anim.sx, scX, 1 - Math.exp(-rdt * 36));
       G.anim.sy = lerp(G.anim.sy, scY, 1 - Math.exp(-rdt * 36));
       scX = G.anim.sx; scY = G.anim.sy;
     }
-    return { lean, hipY, legs, arms, jumpOff, flexF, skateC, scX, scY, visY, bank, tilt: opts.heroAnim && G.anim ? G.anim.zTilt : 0 };
+    if (pose === 'stun') {
+      hipY = tumbleHip(lean, legs, arms, spin) + hop;
+      if (opts.heroAnim && G.anim) G.anim.hipY = hipY;   // 走り出しは、起き上がった高さから続ける
+    }
+    return { lean, hipY, legs, arms, jumpOff, flexF, skateC, spin, hop, splay, scX, scY, visY, bank, tilt: opts.heroAnim && G.anim ? G.anim.zTilt : 0 };
   }
 
-  Object.assign(RUN, { bodyPose });
+  Object.assign(RUN, { bodyPose, SLAM });
 })(window.RUN);

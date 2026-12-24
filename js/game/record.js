@@ -1,8 +1,8 @@
 // 自己ベストとゴーストの保存・再生
 (function (RUN) {
   'use strict';
-  const { course } = SIM;
-  const G = RUN.G, { lerp } = RUN;
+  const { C, course } = SIM;
+  const G = RUN.G, { lerp, clamp } = RUN;
 
   // 記録を全員分リセットしたいときは SAVE の数字を上げる（古い記録は次に開いたとき消える）
   const SAVE = 'run.best.6.', KEY = SAVE + hash(course.rows.join());
@@ -25,7 +25,8 @@
       return [p[0] + v * q - v * v / (4 * d) * q * q, y, p[2], end ? 4 : y > 0 ? 1 : 0, p[4]];
     }
     const a = G.ghostRec[i], b = G.ghostRec[i + 1], t = f - i;
-    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), a[3], a[4]];
+    let hit = i; while (a[3] === 2 && hit > 0 && G.ghostRec[hit - 1][3] === 2) hit--;   // 転び始めたコマ
+    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), a[3], a[4], clamp((f - hit) / 30 / C.STUN, 0, 1)];
   }
 
   Object.assign(RUN, { save, ghostAt });

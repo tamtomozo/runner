@@ -18,7 +18,7 @@
   const mul = (...m) => m.reduce((a, b) => a.multiply(b), fresh().identity());
   const V3 = (x, y, z) => new T.Vector3(x, y, z);
   const lerp = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => Array.isArray(a) ? a.map((v, i) => blend(v, b[i], t)) : lerp(a, b, t);
-  const YAW = { run: 0.42, air: 0.5, glide: 0.85, skate: 1.15, win: 1.42, idle: 0.95, set: 0.4, brake: 0.3, lose: 1.1, stun: 0.5, fall: 0.6 };   // こちらへ向く角度
+  const YAW = { run: 0.42, air: 0.5, glide: 0.85, skate: 1.15, win: 1.42, idle: 0.95, set: 0.4, brake: 0.3, lose: 1.1, stun: 0.45, fall: 0.6 };   // こちらへ向く角度
   const PLANT = /idle|set|win|lose|skate|brake/;   // 両足を地面につけておく姿勢
   const poses = { Hero: { w: {} }, Ghost: { w: {} } };   // 前のコマの向きと、SPECIAL の混ざり具合
 
@@ -38,6 +38,14 @@
     skate: (b, t) => {
       const c = Math.max(0, b.skateC), w = Math.sin(t * 4.75) * 0.2, leg = [0.25 + c * 0.75, -0.2 - c * 0.7, 0.5, 0.34];
       return { arms: [[0.2, 0.5, 1.35 + w, 1.75 + w * 1.5], [0.2, 0.5, 1.3 - w, 1.6 - w * 1.5]], legs: [leg, leg], lean: 0.12 + c * 0.3, head: 0.4 };
+    },
+    // 転倒: 角度は2D版と同じで、仰向けの間だけ大の字に開く
+    stun: b => {
+      const s = b.splay, o = [1.75, 1.35];
+      return {
+        arms: b.arms.map((a, i) => [lerp(a[0], 0.12, s), lerp(a[1], 0.18, s), lerp(0.35, o[i], s), lerp(0.25, o[i] + 0.2, s)]),
+        legs: b.legs.map(a => [a[0], a[1], lerp(0.12, 0.5, s), lerp(0.06, 0.35, s)]), lean: b.lean, head: -0.3 * (1 - s),
+      };
     },
   };
 
@@ -74,8 +82,17 @@
 
     // 足元の高さ: 立つ姿勢は必ず足を着け、走る・跳ぶ姿勢は床にめり込む分だけ持ち上げる
     const deck = b.board ? 0.3 : 0, pxUp = V.P.VY / HF, above = b.look.pose === 'fall' ? 1e9 : (b.y + deck) * pxUp;
-    const hip = lerp(Math.max(q.hipY, -low - above), -low, rig.plant) + q.jumpOff;
-    const spin = pose === 'stun' || pose === 'fall' ? mul(Tr(0, 28, 0), Rz(-ph), Ry(ph * 0.5), Tr(0, -28, 0)) : fresh().identity();
+    let hip = lerp(Math.max(q.hipY, -low - above), -low, rig.plant) + q.jumpOff;
+    let spin = fresh().identity();
+    if (pose === 'fall') spin = mul(Tr(0, 28, 0), Rz(-ph), Ry(ph * 0.5), Tr(0, -28, 0));
+    if (pose === 'stun') {   // 腰を軸に回り、体のいちばん低いところを地面に着ける
+      const turn = mul(Rz(-q.spin), Ry(-rig.yaw)); hip = 8;
+      const touch = (v, r) => { hip = Math.max(hip, r - v.clone().applyMatrix4(turn).y); };
+      touch(neck, 9); touch(V3(2, 14, 0).applyMatrix4(spine).add(neck), 13);
+      for (const a of arms) { touch(a.mid, 5); touch(a.end(12), 4); }
+      for (const l of legs) { touch(l.mid, 6); for (const x of [-5, 9.5]) touch(V3(x, -3.6, 0).applyMatrix4(l.foot).add(l.ankle), 0); }
+      hip += q.hop; spin = mul(Tr(0, hip, 0), Rz(-q.spin), Tr(0, -hip, 0));
+    }
     const root = mul(Tr(b.x, b.y + deck, -b.z), Sc(HF / V.P.S, HF / V.P.VY, HDEEP * HF / V.P.D), Rz(-q.bank), Sc(q.scX, q.scY, q.scX), spin, Ry(-rig.yaw), Tr(0, hip, 0));
     body.begin();
     const add = (part, ...m) => body.put(part, mul(root, ...m)), on = (v, ...m) => [Tr(v.x, v.y, v.z), ...m];
