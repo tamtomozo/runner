@@ -4,7 +4,7 @@
   const { C, course } = SIM;
   const G = RUN.G, V = RUN.V, {
     COL, clamp, lerp, FONT, D, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, trainClock, isFrozen, trainPos, remTime,
-    stick, taps, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits, gain, gainCol, SPLIT_SHOW, reaperPace, drawSpoils, portrait, drawMenu,
+    stick, taps, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits, gain, gainCol, SPLIT_SHOW, doomed, X, Y, drawSpoils, portrait, drawMenu,
   } = RUN;
 
   function drawMap() {
@@ -25,11 +25,6 @@
     });
     const tx = at(trainPos(trainClock()));
     trainIcon(tx, y + 22);
-    const pace = reaperPace();
-    if (G.mode === 'run' && !isFrozen() && pace > 1.02) {   // 走り出しより速くなった死神は、速さに応じて後ろへ線を引く
-      const c = COL.tiers[G.tier], f = calm.matches ? 0 : G.clock * 5 % 1 * 8, n = pace > 1.15 ? 3 : pace > 1.07 ? 2 : 1;
-      for (const [o, w] of [[0, 24], [7, 16], [-7, 16]].slice(0, n)) line(c, 3, [[tx - 22 - f - w, y + 21 + o], [tx - 22 - f, y + 21 + o]]);
-    }
     if (isFrozen()) {
       g.strokeStyle = COL.soul; g.lineWidth = 2.5;
       g.beginPath(); g.ellipse(tx, y + 21, 22, 13, 0, 0, 7); g.stroke();
@@ -51,14 +46,13 @@
       }
     }
 
-    // ---- 上部中央：死神との差（秒）。0 で追いつかれる ----
+    // ---- 上部中央：死神との差（秒）。追いつかれたら、刈られるまでの残り ----
     if (G.mode !== 'fail') {
-      const rem = remTime(), frozen = isFrozen(), urgent = !frozen && G.mode === 'run' && rem < 1.2 * C.PACE;
+      const rem = doomed() ? G.reaper.left : remTime(), frozen = isFrozen(), urgent = !frozen && G.mode === 'run' && (doomed() || rem < 1.2 * C.PACE);
       const q = G.touch ? clamp(V.u * 0.85, 0.9, 1.35) : 1;
       const bw = 178, bh = 46, by = 32 * q;
       g.save(); g.translate(V.W / 2, by); g.scale(q, q);
-      const shift = G.mode === 'run' && G.shift.t < 0.9 && Math.abs(G.shift.d) > 0.1 ? (G.shift.d > 0 ? COL.blood : COL.soul) : null;   // 死神が速くなった（赤）、遅くなった（青緑）
-      const borderC = shift ? shift : frozen ? COL.soul : urgent ? COL.blood : COL.bandEdge;
+      const borderC = frozen ? COL.soul : urgent ? COL.blood : COL.bandEdge;
       if (frozen || G.freezeFlash > 0.05) {
         g.globalAlpha = 0.25 + G.freezeFlash * 0.35;
         rr(COL.soul, -bw / 2 - 7, -bh / 2 - 7, bw + 14, bh + 14, 22);
@@ -69,7 +63,7 @@
       // 左アイコン（死神の顔：停止中は蒼白）
       portrait(-bw / 2 + 27, 0, 0.56, frozen ? COL.soul : COL.tiers[G.tier]);
       // 差の秒数
-      const numC = shift ? (G.shift.d > 0 ? '#FF8596' : COL.soul) : frozen ? COL.soul : urgent ? (beat ? COL.blood : '#FF8596') : COL.bone;
+      const numC = frozen ? COL.soul : urgent ? (beat ? COL.blood : '#FF8596') : COL.bone;
       digits(rem, 16, 1, 31, numC);
       // 魂による一時停止ゲージ（停止中のみ下に表示）
       const fLeft = G.mode === 'goal' ? Math.max(0, G.result.freeze - G.endT) : G.s.freeze;
@@ -79,6 +73,16 @@
         rr(COL.ink, -(bw - 20) / 2, bh / 2 + 5, bw - 20, 8, 4);
         rr(COL.soul, -(bw - 24) / 2, bh / 2 + 6.5, gw, 5, 3);
       }
+      g.restore();
+    }
+
+    // ---- 追いつかれたあとの 3, 2, 1。先の障害物を隠さないよう、主人公の頭の上に出す ----
+    if (doomed()) {
+      const left = G.reaper.left / C.PACE, n = Math.ceil(left), p = n - left, sc = calm.matches ? 1 : lerp(1.6, 1, Math.min(1, p * 5)), c = isFrozen() ? COL.soul : n === 1 ? '#FF5A70' : COL.bone;
+      g.save(); g.translate(X(G.s.x, G.s.z) + 6, Math.max(top - 40, Y(G.s.z, G.s.y) - 150)); g.scale(sc, sc);
+      disc(COL.ink, 0, 0, 37); g.strokeStyle = isFrozen() ? COL.soul : COL.tiers[G.tier]; g.lineWidth = 6; g.lineCap = 'round';
+      g.beginPath(); g.arc(0, 0, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left / (C.GRACE / C.PACE)); g.stroke();
+      g.font = `700 50px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c; g.fillText(n, 0, 2);
       g.restore();
     }
 

@@ -47,23 +47,23 @@ function beam(width, ban = [], want = 0) {   // ban: 起こしてはいけない
   return null;
 }
 
-// 見つけた走りで、死神の段ごとに競走させる。駅ごとに死神の速さが変わったうえでの、逃げ切ったときの差と、いちばん迫られたときの差（追いつかれたら x と位置）
+// 見つけた走りで、死神の段ごとに競走させる。逃げ切ったときの差と、いちばん迫られたときの差か、追いつかれて振り切った回数（刈られたら x と位置）
 function races(path) {
-  const s = S.newState(), ends = [], trail = []; let was = false;
+  const s = S.newState(), trail = []; let was = false;
   for (const a of path) for (let k = 0; k < HOLD && !s.finish; k++) {
     S.step(s, { dx: 1, dz: a.dz, jump: a.j, press: k === 0 && a.j && !was }, []);
     trail.push([s.trainT, s.x]);
-    while (ends.length < course.stations.length && s.x >= course.stations[ends.length]) ends.push(s.trainT);
     if (k === 0) was = a.j;
   }
   return C.TIERS.map(limit => {
-    let r = S.newReaper(limit), k = 0, near = Infinity;
+    const r = S.newReaper(limit); let near = Infinity, n = 0;
     for (const [t, x] of trail) {
       near = Math.min(near, S.reaperLead(r, t, x));
-      if (near <= 0) return Math.round(limit / C.PACE) + ':x@' + Math.round(x);
-      if (t === ends[k]) { r = S.chase(r, t, course.stations[k] - (k ? course.stations[k - 1] : 0), t - (k ? ends[k - 1] : 0)); k++; }
+      const e = S.hunt(r, t, x);
+      if (e === 'caught') n++;
+      if (e === 'reaped') return Math.round(limit / C.PACE) + ':x@' + Math.round(x);
     }
-    return Math.round(limit / C.PACE) + ':' + ((r.at - (C.LIMIT - s.finishRem)) / C.PACE).toFixed(1) + '(' + (near / C.PACE).toFixed(1) + ')';
+    return Math.round(limit / C.PACE) + ':' + ((r.at - (C.LIMIT - s.finishRem)) / C.PACE).toFixed(1) + '(' + (n ? '追いつかれ' + n : (near / C.PACE).toFixed(1)) + ')';
   }).join(' ');
 }
 module.exports = { beam, HOLD };

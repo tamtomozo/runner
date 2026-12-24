@@ -17,8 +17,8 @@
 | 主人公の姿勢（2D版と3D版で共通） | `js/game/pose.js` |
 | 自己ベスト、ゴースト | `js/game/record.js` |
 | 駅ごと、区間ごとの自己ベストとの差 | 計算は `js/game/state.js` の `passStation` と `segmentGains`、表示は `js/draw2d/ui.js` |
-| 死神の速さ、段の数、区間ごとの速さの調整 | `js/sim.js` の `TIERS` `CHASE`、色は `js/game/config.js` の `COL.tiers`（数をそろえる）、次の死神への切り替わりは `js/game/state.js`、鎌の場面は `js/draw2d/tiers.js` |
-| 死神に追いつかれたとき | 判定は `js/game/update.js` の `reaperLead`、鎌を振る場面は `js/game/state.js` の `strike` |
+| 死神の速さと段の数 | `js/sim.js` の `TIERS`、色は `js/game/config.js` の `COL.tiers`（数をそろえる）、次の死神への切り替わりは `js/game/state.js`、鎌の場面は `js/draw2d/tiers.js` |
+| 死神に追いつかれたとき | 猶予の長さと判定は `js/sim.js` の `GRACE` `ESCAPE` `hunt`、鎌を振る場面は `js/game/state.js` の `strike` |
 | 死神との差、地図、結果の表示 | `js/draw2d/ui.js`、オプションは `menu.js`、図記号は `icons.js` |
 | 2D版の絵 | `js/draw2d/` の `sky` `reaper` `floor` `props` `figure` |
 | 3D版の材質、光り方 | `js/draw3d/materials.js` |

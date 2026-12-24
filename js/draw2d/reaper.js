@@ -8,7 +8,7 @@
     const tr = trainClock(), frozen = isFrozen(), tierC = COL.tiers[G.tier];
     const nose = trainPos(tr), z = trainZ(), y0 = Y(z);
     // 死神が滑走する冥界の境界線（微かな霊気の軌跡）
-    if (G.mode !== 'fail') line(COL.soulDeep, 5, [[0, y0 + 2], [V.W, y0 + 2]], frozen ? 0.6 : 0.25);
+    if (G.close <= 0.02) line(COL.soulDeep, 5, [[0, y0 + 2], [V.W, y0 + 2]], frozen ? 0.6 : 0.25);
 
     const x1 = X(nose, z);   // 大鎌の刃先・到達ライン
     if (x1 < -120 || x1 - 360 > V.W + 120) return;

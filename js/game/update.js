@@ -1,7 +1,7 @@
 // 1ステップ進める。物理（sim.js）の結果から音と演出を出す
 (function (RUN) {
   'use strict';
-  const { C, course, cell, rowOf, step, reaperLead } = SIM;
+  const { C, course, cell, rowOf, step, hunt } = SIM;
   const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, trainClock, finish, fail, passStation, burst, SPOILS, STRIKE, read } = RUN;
 
   // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
@@ -132,7 +132,13 @@
     if (G.s.reap > 0 && G.tick % 9 === 0 && !G.s.fall) {
       G.parts.push({ x: G.s.x + 0.15, y: G.s.y + 0.65, z: G.s.z, vx: G.s.vx * 0.2 - 1, vy: 2 + Math.random() * 3, t: 0.35, c: G.tick % 18 === 0 ? COL.blood : COL.soul });
     }
-    if (G.mode === 'run' && reaperLead(G.reaper, G.s.trainT, G.s.x) <= 0) { fail(); SND.play('reveal'); }   // 死神に追いつかれた
+    if (G.mode === 'run') {   // 追いつかれたら 3, 2, 1。引き離せば助かり、0 で刈られる
+      const count = () => Math.ceil(G.reaper.left / C.PACE), was = count(), e = hunt(G.reaper, G.s.trainT, G.s.x), n = count();
+      if (e === 'caught') { SND.play('reveal'); G.shake = 0.5; }
+      if (e === 'free') { SND.play('respawn'); burst(14, COL.soul); G.hops.push({ x: G.s.x, z: G.s.z, t: 0, n: 5 }); }
+      if (e === 'reaped') fail();
+      else if (n && n !== was) SND.play('tick', n);
+    }
   }
 
   Object.assign(RUN, { update });

@@ -15,7 +15,9 @@
     const v = (G.mode === 'ready' || G.mode === 'count') ? 0 : G.s.vx, e = 1 - Math.exp(-dt * 5);
     G.vivid += (clamp((v - 9.5) / 5, 0, 1) - G.vivid) * e;
     G.lead += (clamp((v - 5) / 9, 0, 1) - G.lead) * (1 - Math.exp(-dt * 2));
-    G.cam = camTarget();
+    const near = G.mode === 'fail' ? 1 : RUN.doomed() ? 0.6 : 0;   // 追いついた死神は踏み込み、画面にも少し入れる
+    G.close += (near - G.close) * (1 - Math.exp(-dt / C.PACE * (G.mode === 'fail' ? 25 : 6)));
+    G.cam = camTarget() - V.W / S * 0.08 * G.close;
     if (G.mode === 'goal' || G.mode === 'fail') {   // 逃げ切ったら終点へ、追いつかれたら死神も入るように主人公を右へ寄せる
       const goal = G.mode === 'goal', q = calm.matches ? 1 : clamp(G.endT / (goal ? 0.9 : 0.35), 0, 1);
       G.cam = lerp(G.cam, goal ? course.length - V.W / S * 0.12 : G.s.x - V.W / S * 0.42, q * q * (3 - 2 * q));
@@ -24,7 +26,6 @@
     G.shake = Math.max(0, G.shake - dt * 4);
     G.freezeFlash = Math.max(0, G.freezeFlash - dt * 2.5);
     G.goFlash = Math.max(0, G.goFlash - dt / C.PACE);
-    G.shift.t += dt / C.PACE;
     if (G.split && (G.split.t += dt / C.PACE) > RUN.SPLIT_SHOW) G.split = null;
     G.phase += v * dt * 1.55;
 
@@ -38,7 +39,7 @@
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
       g.setTransform(V.k, 0, 0, V.k, qx * V.k, qy * V.k);
       heroMarks(now.hero);
-    } else if (G.mode === 'fail') { drawFloor(); drawStations(); drawTrain(); }   // 追いついた死神は床の上まで来る
+    } else if (G.close > 0.02) { drawFloor(); drawStations(); drawTrain(); }   // 追いついた死神は床の上まで来る
     else { drawTrain(); drawFloor(); drawStations(); }
 
     drawHops(dt, d3);
