@@ -20,57 +20,60 @@
     HOP: 1.5, HOP_BEFORE: 0.1, HOP_AFTER: 0.08,  // 着地の瞬間のジャンプで加速
     COYOTE: 0.07,
     HURDLE_H: 0.65, STUN: 0.55,
+    GLIDE_MAX: 0.55, GLIDE_VY: -2.6, GLIDE_G: 8,   // 霊体滑空（空中ジャンプ長押し）
+    REAP_DUR: 1.6, REAP_BOOST: 0.9, SWING_DUR: 0.28, // 大鎌斬り（加速床・ホップ・骨ボードで帯電）
+    SOUL_FREEZE: 2.1,   // 魂を取ったときのカウントダウン・幽霊列車の一時停止時間（ゲーム内秒 = 実時間3.0秒）
     RESPAWN: 0.3,
-    LIMIT: 48,          // 電車が終点に着く時間
+    LIMIT: 48,          // カウントダウン初期値（幽霊列車が終点に着く時間）
     TRAIN_START: -16,
   };
 
   // ---- コース ----
-  // .床  g減速  >加速  Hハードル  _穴  ^ジャンプ台  Sスケボー
-  // スケボーはジャンプすると乗り捨てる。S から次の駅までは、横移動だけでも抜けられるように組む
+  // .床  g減速  >加速  Hハードル  _穴  ^ジャンプ台  S骨ボード  o魂（カウントダウン＆幽霊列車を一時停止）
+  // 骨ボードはジャンプすると乗り捨てる。S から次の駅までは、横移動だけでも抜けられるように組む
   // 各ブロックは 奥→手前 の4行。'|' は駅
   const flat = n => Array(4).fill('.'.repeat(n));
   const all = s => Array(4).fill(s);
   const BLOCKS = [
     // 1: ハードル
-    flat(16),
+    ['................', '..........o.....', '................', '................'],
     ['H.......', 'H.......', '........', '........'],
     ['........', '........', 'H.......', 'H.......'],
     all('......H.......'),
-    all('H......H......H.........'),
+    ['H......H...o..H.........', 'H......H......H.........', 'H......H......H.........', 'H......H......H.........'],
     '|',
     // 2: 減速と加速
     ['..gggggggg..', '..gggggggg..', '............', '............'],
-    ['..gggggggg....', '..............', '..gggggggg....', '..gggggggg....'],
+    ['..gggggggg....', '......o.......', '..gggggggg....', '..gggggggg....'],
     ['............', '............', '............', '..>>........'],
     ['....gggggg......', '....gggggg......', '....gggggg......', '..........H.....'],
-    ['..>>............', '........H.......', '........H.......', '........H.......'],
+    ['..>>........o...', '........H.......', '........H.......', '........H.......'],
     ['........', '........', '...S....', '........'],
     all('..gggggggggggg....'),
-    ['..H...gggggggggg....H.....', '..H...gggggggggg....H.....', '......gggg.H........H.....', '......gggg.H..............'],
+    ['..H...gggggggggg....H.....', '..H...gggggggggg....H.....', '......gggg.H....o...H.....', '......gggg.H..............'],
     '|',
     // 3: 穴
-    ['....___.....', '....___.....', '............', '............'],
+    ['....___..o..', '....___.....', '............', '............'],
     all('....___.........'),
     ['...____.....', '...____.....', '...____.....', '...gggg.....'],
-    ['>>..............', '......____......', '......____......', '......____..H...'],
+    ['>>........o.....', '......____......', '......____......', '......____..H...'],
     all('..___.....___......'),
     '|',
     // 4: ジャンプ台
-    ['............', '............', '....^.......', '............'],
+    ['............', '............', '....^...o...', '............'],
     ['..H.............', '..H.............', '...^..______....', '..H...gggggg....'],
     ['....______......', '..^.______......', '....______......', '....gggggggg....'],
-    ['>>....^...________....', '..........________....', '....gggggggggggggg....', '....gggggggggggggg....'],
+    ['>>....^...________..o.', '..........________....', '....gggggggggggggg....', '....gggggggggggggg....'],
     '|',
     // 5: 総合
-    ['....H.....H.....', '..>>....gggg....', '....H.....H.....', '..gg....>>......'],
+    ['....H.....H.....', '..>>....gggg....', '....H.....H.....', '..gg....>>...o..'],
     all('...___....H......'),
     ['..gggggggggg....', '..H...H...H.....', '..gggggggggg....', '>>....gggg......'],
-    ['....____..^.______....', '....____....______....', '..^.____....gggggg....', '....gggg....gggggg....'],
+    ['....____..^.______..o.', '....____....______....', '..^.____....gggggg....', '....gggg....gggggg....'],
     all('...H......___......H......'),
     ['........', '....S...', '........', '........'],
     ['......ggggggH...', '............H...', '...H..gggggg....', '...H..gggggg....'],
-    ['>>....>>....>>......', '....H.....H.........', '....gggggggg........', '....gggggggg........'],
+    ['>>....>>....>>..o...', '....H.....H.........', '....gggggggg........', '....gggggggg........'],
   ];
 
   function buildCourse(blocks) {
@@ -92,12 +95,13 @@
 
   function newState() {
     return {
-      t: 0, x: 2, y: 0, z: 1.5, vx: 0, vy: 0,
+      t: 0, trainT: 0, freeze: 0, x: 2, y: 0, z: 1.5, vx: 0, vy: 0,
       ground: true, air: 0, landT: 9, coy: 0, buf: 9, early: false, cut: false,
-      chain: 0, board: false, got: [], stun: 0, fall: false, wait: 0, hit: [], station: 0, finish: 0,
+      chain: 0, board: false, got: [], souls: [], stun: 0, fall: false, wait: 0, hit: [], station: 0, finish: 0, finishRem: 0,
+      glide: false, glideT: C.GLIDE_MAX, reap: 0, swing: 0, sliced: [],
     };
   }
-  const clone = s => Object.assign({}, s, { hit: s.hit.slice(), got: s.got.slice() });
+  const clone = s => Object.assign({}, s, { hit: s.hit.slice(), got: s.got.slice(), souls: s.souls.slice(), sliced: s.sliced.slice() });
 
   const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
@@ -108,10 +112,14 @@
   function step(s, i, ev) {
     const dt = C.DT;
     s.t += dt;
+    const frozen = s.freeze > 0;
+    if (frozen) s.freeze = Math.max(0, s.freeze - dt);
+    else s.trainT += dt;
 
     if (s.wait > 0) { s.wait -= dt; return; }
 
     if (s.fall) {
+      s.glide = false; s.reap = 0; s.swing = Math.max(0, s.swing - dt);
       s.vy -= C.G * dt; s.y += s.vy * dt;
       if (isPit(s.x + 0.3, s.z)) s.x += Math.min(s.vx, 4) * dt;
       if (s.y < -4) {
@@ -120,6 +128,7 @@
         while (cell(c, r) === '_') c++;
         s.x = c + 0.5; s.y = 0; s.vx = 3; s.vy = 0;
         s.fall = false; s.ground = true; s.landT = 9; s.buf = 9; s.chain = 0; s.wait = C.RESPAWN;
+        s.glide = false; s.glideT = C.GLIDE_MAX; s.reap = 0;
         ev.push('respawn');
       }
       return;
@@ -127,6 +136,8 @@
 
     const stunned = s.stun > 0;
     if (stunned) s.stun -= dt;
+    if (s.reap > 0) s.reap = Math.max(0, s.reap - dt);
+    if (s.swing > 0) s.swing = Math.max(0, s.swing - dt);
     const dx = stunned ? 0 : i.dx, dz = stunned ? 0 : i.dz;
 
     // 先行入力。空中で早く押しすぎると着地加速は付かない（連打対策）
@@ -151,10 +162,11 @@
     }
 
     s.x += s.vx * dt;
-    s.z = Math.max(0.2, Math.min(3.8, s.z + dz * (s.ground ? C.ZG : C.ZA) * dt));
+    s.z = Math.max(0.2, Math.min(3.8, s.z + dz * (s.ground ? C.ZG : s.glide ? C.ZA * 1.15 : C.ZA) * dt));
 
     // 上下
     if (s.ground) {
+      s.glide = false; s.glideT = C.GLIDE_MAX;
       s.landT += dt;
       if (s.landT > 0.2) s.chain = 0;
       if (isPit(s.x, s.z)) { s.ground = false; s.air = 0; s.vy = 0; s.coy = C.COYOTE; s.cut = true; s.early = false; }
@@ -162,13 +174,22 @@
     if (!s.ground) {
       s.air += dt; s.coy -= dt;
       if (!s.cut && s.vy > 0 && !i.jump) { s.vy *= C.CUT; s.cut = true; }
-      s.vy -= C.G * dt; s.y += s.vy * dt;
+      const gliding = !stunned && i.jump && s.vy <= 0 && s.glideT > 0 && s.y > 0.05;
+      if (gliding) {
+        if (!s.glide) { s.glide = true; ev.push('glide'); }
+        s.glideT = Math.max(0, s.glideT - dt);
+        s.vy = Math.max(C.GLIDE_VY, s.vy - C.GLIDE_G * dt);
+      } else {
+        s.glide = false;
+        s.vy -= C.G * dt;
+      }
+      s.y += s.vy * dt;
       if (s.y <= 0 && s.vy <= 0) {
         if (!isPit(s.x, s.z)) {
-          s.y = 0; s.vy = 0; s.ground = true; s.landT = s.air > 0.2 ? 0 : 9;
+          s.y = 0; s.vy = 0; s.ground = true; s.glide = false; s.glideT = C.GLIDE_MAX; s.landT = s.air > 0.2 ? 0 : 9;
           if (tileAt(s.x, s.z) === 'g' && !s.board) s.vx = Math.min(s.vx, C.SLOW_LAND);
           ev.push('land');
-        } else if (s.coy <= 0) { s.fall = true; s.chain = 0; ev.push('fall'); drop(s, ev); return; }
+        } else if (s.coy <= 0) { s.fall = true; s.glide = false; s.chain = 0; s.reap = 0; ev.push('fall'); drop(s, ev); return; }
       }
     }
 
@@ -177,43 +198,65 @@
     // 床の効果
     if (s.ground && !stunned) {
       const v = s.board ? C.BOARD_BOOST : C.BOOST;
-      if (tile === '>' && s.vx < v - 0.5) { s.vx = v; ev.push('boost'); }
+      if (tile === '>') {
+        s.reap = C.REAP_DUR;
+        if (s.vx < v - 0.5) { s.vx = v; ev.push('boost'); }
+      }
       if (tile === '^') {
         s.ground = false; s.air = 0; s.vy = C.PAD; s.cut = true; s.coy = 0; s.early = false; s.buf = 9;
+        s.glide = false; s.glideT = C.GLIDE_MAX;
         ev.push('pad');
       }
     }
 
-    // ジャンプ（スケボーは乗り捨てる。勢いは残る）
+    // ジャンプ（骨ボードは乗り捨てる。勢いは残る）
     if (!stunned && s.buf <= C.HOP_BEFORE && (s.ground || s.coy > 0)) {
       const sticky = tile === 'g' && !s.board;
       if (s.ground && s.landT <= C.HOP_AFTER && !s.early && !sticky && dx >= 0) {
-        s.chain++; s.vx = Math.max(s.vx, Math.min(C.BOOST, s.vx + C.HOP)); ev.push('hop');
+        s.chain++; s.vx = Math.max(s.vx, Math.min(C.BOOST, s.vx + C.HOP)); s.reap = C.REAP_DUR; ev.push('hop');
       } else { s.chain = 0; ev.push('jump'); }
       s.ground = false; s.coy = 0; s.air = 0; s.y = 0; s.vy = C.JUMP * (sticky ? C.SLOW_JUMP : 1);
-      s.cut = false; s.early = false; s.buf = 9;
+      s.cut = false; s.early = false; s.buf = 9; s.glide = false; s.glideT = C.GLIDE_MAX;
       if (s.board) { s.board = false; ev.push('ditch'); }
     }
     s.vx = Math.min(s.vx, C.MAX);
 
-    // ハードル
+    // ハードル（墓標・茨柵）: 魂刈り帯電中なら大鎌で斬り伏せて加速
     const col = Math.floor(s.x);
-    if (tile === 'H' && s.y < C.HURDLE_H && Math.abs(s.x - col - 0.5) < 0.3) {
+    if (tile === 'H' && s.y < C.HURDLE_H) {
       const id = col * 4 + rowOf(s.z);
-      if (!s.hit.includes(id)) {
-        s.hit.push(id); s.stun = C.STUN; s.vx = 2.5; s.chain = 0; s.buf = 9;
-        ev.push('hit'); drop(s, ev);
+      const off = s.x - col - 0.5;
+      if (!s.hit.includes(id) && !s.sliced.includes(id)) {
+        if (s.reap > 0 && !stunned && off > -0.46 && off < 0.35) {
+          s.sliced.push(id); s.reap = 0; s.swing = C.SWING_DUR;
+          s.vx = Math.min(C.MAX, Math.max(s.vx + C.REAP_BOOST, C.RUN + 1.5));
+          ev.push('reap');
+        } else if (Math.abs(off) < 0.3) {
+          s.hit.push(id); s.stun = C.STUN; s.vx = 2.5; s.chain = 0; s.buf = 9; s.reap = 0;
+          ev.push('hit'); drop(s, ev);
+        }
       }
     }
 
-    // スケボー: 速く、減速床が効かない。跳ぶ・転ぶ・落ちるまで乗り続ける
+    // 骨ボード: 速く、減速床が効かない。跳ぶ・転ぶ・落ちるまで乗り続ける
     if (tile === 'S' && s.y < C.HURDLE_H && s.vy <= 0 && !s.board && !stunned) {
       const id = col * 4 + rowOf(s.z);
-      if (!s.got.includes(id)) { s.got.push(id); s.board = true; s.buf = 9; ev.push('board'); }
+      if (!s.got.includes(id)) { s.got.push(id); s.board = true; s.reap = C.REAP_DUR; s.buf = 9; ev.push('board'); }
+    }
+
+    // 魂: 取るとカウントダウンと幽霊列車が一時停止する
+    if (tile === 'o' && s.y < 1.5 && !stunned) {
+      const id = col * 4 + rowOf(s.z);
+      if (!s.souls.includes(id)) { s.souls.push(id); s.freeze += C.SOUL_FREEZE; ev.push('soul'); }
     }
 
     if (s.station < course.stations.length && s.x >= course.stations[s.station]) { s.station++; ev.push('station'); }
-    if (!s.finish && s.x >= course.length) { s.finish = s.t - (s.x - course.length) / Math.max(s.vx, 1); ev.push('goal'); }
+    if (!s.finish && s.x >= course.length) {
+      const over = (s.x - course.length) / Math.max(s.vx, 1);
+      s.finish = s.t - over;
+      s.finishRem = Math.max(0, C.LIMIT - (frozen ? s.trainT : Math.max(0, s.trainT - over)));
+      ev.push('goal');
+    }
   }
 
   const trainX = t => C.TRAIN_START + (course.length - C.TRAIN_START) * t / C.LIMIT;

@@ -10,7 +10,7 @@ function hold() {
     const ev = []; S.step(s, { dx: 1, dz: 0, jump: false, press: false }, ev);
     ev.forEach(e => n[e] = (n[e] || 0) + 1);
   }
-  return { time: s.finish, ev: n };
+  return { time: s.finish, trainT: s.trainT, rem: s.finishRem, ev: n };
 }
 
 function beam(width, allowHop) {
@@ -36,7 +36,7 @@ function beam(width, allowHop) {
     }
     if (best) {
       const path = []; for (let q = best; q.p; q = q.p) path.unshift(q.a);
-      return { time: best.s.finish, hits: best.s.hit.length, boards: best.s.got.length, path };
+      return { time: best.s.finish, rem: best.s.finishRem, hits: best.s.hit.length, sliced: best.s.sliced.length, souls: best.s.souls.length, boards: best.s.got.length, path };
     }
     front = [...next.values()].sort((a, b) => (b.s.x + b.s.vx * 0.3) - (a.s.x + a.s.vx * 0.3)).slice(0, width);
   }
@@ -47,7 +47,7 @@ module.exports = { beam, HOLD };
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 if (!isMainThread && workerData && workerData.check) {
   const r = beam(150, workerData.hop);
-  parentPort.postMessage(r && { time: r.time, hits: r.hits, boards: r.boards });
+  parentPort.postMessage(r && { time: r.time, rem: r.rem, hits: r.hits, sliced: r.sliced, souls: r.souls, boards: r.boards });
 } else if (require.main === module) {
   console.log('length', course.length, 'stations', course.stations.join(' '), 'limit', (C.LIMIT / C.PACE).toFixed(2));
   // スケボーあり・なしで、最初の減速床に最高速で入ったときの最低速度
@@ -81,9 +81,47 @@ if (!isMainThread && workerData && workerData.check) {
     }
     console.log('ride from', c, ok ? 'OK ' + (ok.x - c).toFixed(0) + ' tiles ' + (ok.t / C.PACE).toFixed(2) + 's speed ' + ok.vx.toFixed(1) : 'IMPOSSIBLE');
   }
-  const h = hold(); console.log('hold right ', (h.time / C.PACE).toFixed(2), JSON.stringify(h.ev));
+  // 霊体滑空: 空中長押しで滞空距離が伸びるか
+  for (const glide of [false, true]) {
+    const s = Object.assign(S.newState(), { x: 2, z: 0.5, vx: C.RUN });
+    const ev = []; let glided = 0;
+    S.step(s, { dx: 1, dz: 0, jump: true, press: true }, ev);
+    while (!s.ground) {
+      const holdJ = glide || s.vy > 0;
+      const e = []; S.step(s, { dx: 1, dz: 0, jump: holdJ, press: false }, e);
+      if (e.includes('glide')) glided++;
+    }
+    console.log('wraith glide', glide, 'dist', (s.x - 2).toFixed(2), 'events', glided);
+  }
+  // 大鎌斬り: 帯電中にハードルを斬り伏せて加速できるか
+  {
+    const col = course.rows[3].indexOf('H');
+    const s = Object.assign(S.newState(), { x: col - 1, z: 3.5, vx: C.RUN, reap: C.REAP_DUR });
+    const ev = [];
+    while (s.x < col + 1) S.step(s, { dx: 1, dz: 0, jump: false, press: false }, ev);
+    console.log('scythe reap at', col, ev.join(','), 'sliced', s.sliced.length, 'hits', s.hit.length, 'speed', s.vx.toFixed(1));
+  }
+  // ジャンプ台: 水平加速せずそのまま上昇するか
+  {
+    const col = course.rows[1].indexOf('^');
+    const s = Object.assign(S.newState(), { x: col - 0.5, z: 1.5, vx: C.RUN });
+    const ev = [];
+    while (!ev.includes('pad') && s.x < col + 2) S.step(s, { dx: 1, dz: 0, jump: false, press: false }, ev);
+    console.log('jump pad at', col, ev.join(','), 'vx', s.vx.toFixed(1), 'vy', s.vy.toFixed(1));
+  }
+  // 魂の取得: カウントダウン（trainT）と死神の追走が一時停止するか
+  {
+    const col = course.rows[2].indexOf('o');
+    const s = Object.assign(S.newState(), { x: col - 0.5, z: 2.5, vx: C.RUN });
+    const ev = [];
+    while (s.souls.length === 0 && s.x < col + 2) S.step(s, { dx: 1, dz: 0, jump: false, press: false }, ev);
+    const t0 = s.trainT, tr0 = S.trainX(s.trainT), x0 = s.x;
+    for (let k = 0; k < 120; k++) S.step(s, { dx: 1, dz: 0, jump: false, press: false }, []);
+    console.log('soul freeze at', col, ev.join(','), 'trainDelta', (S.trainX(s.trainT) - tr0).toFixed(3), 'trainTDelta', (s.trainT - t0).toFixed(3), 'heroMoved', (s.x - x0).toFixed(2), 'freezeLeft', (s.freeze / C.PACE).toFixed(2) + 's');
+  }
+  const h = hold(); console.log('hold right ', (h.time / C.PACE).toFixed(2), 'rem', (h.rem / C.PACE).toFixed(2), JSON.stringify(h.ev));
   for (const [name, hop] of [['no hop     ', false], ['near best  ', true]]) {
     new Worker(__filename, { workerData: { check: true, hop } })
-      .on('message', r => console.log(name, r ? (r.time / C.PACE).toFixed(2) + ' hits ' + r.hits + ' boards ' + r.boards : 'UNFINISHED'));
+      .on('message', r => console.log(name, r ? (r.time / C.PACE).toFixed(2) + 's rem ' + (r.rem / C.PACE).toFixed(2) + 's hits ' + r.hits + ' sliced ' + r.sliced + ' souls ' + r.souls + ' boards ' + r.boards : 'UNFINISHED'));
   }
 }
