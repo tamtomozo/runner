@@ -1,10 +1,11 @@
-# 3D版の床・穴・障害物を Blender で組み立てて models/ に書き出す
+# 3D版の床・穴・障害物・小物・死神・遠景を Blender で組み立てて models/ に書き出す
 # 使い方: Blender のスクリプト画面か Blender MCP から
 #   exec(compile(open(r'...\tools\build_stage.py', encoding='utf-8').read(), r'...\tools\build_stage.py', 'exec'))
 # 出力: models/stage.js（ゲームが読む）、models/stage.blend（Blender で開いて見る用）
 #
 # 1マス = 1m。x = 進む向き、y = 奥、z = 上。原点はマスの中心の床面。
-# 材質は名前でゲーム側（stage3d.js）と対応する: stone = 光を受ける、glow = 自分で光る、liquid = 血の沼
+# 材質は名前でゲーム側（stage3d.js）と対応する: stone = 光を受ける、glow = 自分で光る、liquid = 血の沼、
+# portal = 終点の門の中
 import base64, math, os, random, tempfile
 import bpy, bmesh
 from mathutils import Vector, Matrix
@@ -12,7 +13,7 @@ from mathutils import Vector, Matrix
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'models')
 SCENE = 'RunnerStage'
-MATS = ['stone', 'glow', 'liquid']
+MATS = ['stone', 'glow', 'liquid', 'portal']
 
 BONE, BONE_D, BLOOD = '#EDE4D3', '#A99C88', '#C81F36'
 IRON, IRON_L = '#3A3350', '#6B6088'
@@ -34,9 +35,10 @@ class Part:
     def face(self, pts, color, mat='stone', k=1.0, shade=None):
         f = self.bm.faces.new([self.bm.verts.new(p) for p in pts])
         f.material_index = MATS.index(mat)
-        c = lin(color)
+        flat = None if callable(color) else lin(color)   # 色は '#rrggbb' か、場所から色を決める関数
         for l in f.loops:
             q = k * (shade(l.vert.co) if shade else 1)
+            c = flat or color(l.vert.co)
             l[self.col] = (c[0] * q, c[1] * q, c[2] * q, 1)
         return f
 
@@ -140,16 +142,6 @@ def pad():
         p.face([q(0.375, a), q(0.42, a), q(0.42, b), q(0.375, b)], '#E8B8FF', 'glow')
     for cx in (-0.13, 0.11):
         chevron(p, cx, 0.07, 0.11, 0.1, 0.05, 0.085, '#F3D6FF', turn=True, half=0.23)
-    return p
-
-
-def pad_ring():
-    """跳躍陣から立ちのぼる光の輪（ゲーム側で動かす）"""
-    p, n = Part(), 24
-    for i in range(n):
-        a, b = i * math.tau / n, (i + 1) * math.tau / n
-        q = lambda r, t: (r * math.cos(t), r * math.sin(t), 0)
-        p.face([q(0.37, a), q(0.43, a), q(0.43, b), q(0.37, b)], '#C77BFF', 'glow')
     return p
 
 
@@ -257,6 +249,515 @@ def cut(part, upper):
     return p
 
 
+# ---- 細長いもの・板を作る道具 ----
+def tube(p, pts, radii, n, color, mat='stone', k=1.0, shade=None):
+    """点をつないだ管。半径 0 の端はとがる"""
+    pts = [Vector(q) for q in pts]
+    rings, u = [], None
+    for i, q in enumerate(pts):
+        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        if u is None:
+            u = d.cross(Vector((0.3, 1, 0.1))).normalized()
+        u = (u - d * u.dot(d)).normalized()
+        w = d.cross(u)
+        rings.append([q + (u * math.cos(a) + w * math.sin(a)) * radii[i] for a in ((j + 0.5) * math.tau / n for j in range(n))])
+    for i in range(len(pts) - 1):
+        a, b = rings[i], rings[i + 1]
+        for j in range(n):
+            m = (j + 1) % n
+            if radii[i + 1] == 0:
+                p.face([a[j], a[m], pts[i + 1]], color, mat, k, shade)
+            elif radii[i] == 0:
+                p.face([pts[i], b[m], b[j]], color, mat, k, shade)
+            else:
+                p.face([a[j], a[m], b[m], b[j]], color, mat, k, shade)
+    if radii[-1]:
+        p.face(rings[-1], color, mat, k, shade)
+    if radii[0]:
+        p.face(rings[0][::-1], color, mat, k, shade)
+
+
+def prism(p, poly, y0, y1, color, mat='stone', k=1.0, shade=None, side=None):
+    """正面（手前）から見た形 (x, z) を奥行き方向に伸ばした板。poly は左回り"""
+    p.face([(x, y0, z) for x, z in poly], color, mat, k, shade)
+    for i in range(len(poly)):
+        (ax, az), (bx, bz) = poly[i], poly[(i + 1) % len(poly)]
+        p.face([(bx, y0, bz), (ax, y0, az), (ax, y1, az), (bx, y1, bz)], side or color, mat, k, shade)
+
+
+def lathe(p, prof, n, color, mat='stone', k=1.0, shade=None, wob=None):
+    """(半径, 高さ) の列を回した形。wob(角度番号, 段) で点を動かせる"""
+    def pt(i, j):
+        r, z = prof[i]
+        a = j * math.tau / n
+        q = Vector((r * math.cos(a), r * math.sin(a), z))
+        return wob(q, j % n, i) if wob else q
+    for i in range(len(prof) - 1):
+        for j in range(n):
+            f = [pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j)]
+            if prof[i][0] == 0:
+                f = [f[0], f[2], f[3]]
+            elif prof[i + 1][0] == 0:
+                f = f[:3]
+            p.face(f, color, mat, k, shade)
+
+
+def since(p, mark, m):
+    """mark 番目より後に足した点をまとめて動かす"""
+    for v in list(p.bm.verts)[mark:]:
+        v.co = m @ v.co
+
+
+def mixc(a, b, f):
+    a, b = lin(a), lin(b)
+    return lambda co: [x + (y - x) * max(0, min(1, f(co))) for x, y in zip(a, b)]
+
+
+def facing(f):
+    """手前 (-y) を向いた物を f の向きへ回す行列"""
+    f = Vector(f).normalized()
+    x = (-f).cross(Vector((0, 0, 1))).normalized()
+    z = x.cross(-f).normalized()
+    return Matrix((x, -f, z)).transposed().to_4x4()
+
+
+def skull2(p, c, r, f, eyes=None):
+    """大きめの頭蓋骨。eyes に色を渡すと眼窩の奥に光る瞳を置く"""
+    mark = len(p.bm.verts)
+    dark = '#090710'
+    p.ball(0, 0, 0, r, BONE, scale=(0.92, 1.02, 0.95), sub=2)
+    p.ball(0, -r * 0.5, -r * 0.62, r * 0.62, BONE, scale=(0.95, 0.85, 0.62), sub=2, k=0.95)
+    p.slab(-r * 0.42, r * 0.42, -r * 1.02, -r * 0.3, -r * 1.22, -r * 0.92, BONE_D, ch=r * 0.06)
+    for i in range(4):
+        x = (i - 1.5) * r * 0.24
+        p.slab(x - r * 0.09, x + r * 0.09, -r * 1.06, -r * 0.6, -r * 0.98, -r * 0.76, '#F8F2E6', ch=0)
+    for sg in (1, -1):
+        p.ball(sg * r * 0.36, -r * 0.8, -r * 0.1, r * 0.27, dark, scale=(1, 0.75, 1.08), sub=2)
+        if eyes:
+            p.ball(sg * r * 0.36, -r * 0.95, -r * 0.1, r * 0.14, eyes, 'glow', sub=1)
+    p.ball(0, -r * 0.98, -r * 0.42, r * 0.1, dark, scale=(0.8, 0.6, 1.4))
+    since(p, mark, Matrix.Translation(c) @ facing(f))
+
+
+# ---- 小物 ----
+def ring():
+    """床の光の輪。白で作り、色はゲーム側で付ける"""
+    p, n = Part(), 28
+    for i in range(n):
+        a, b = i * math.tau / n, (i + 1) * math.tau / n
+        q = lambda r, t: (r * math.cos(t), r * math.sin(t), 0)
+        p.face([q(0.37, a), q(0.43, a), q(0.43, b), q(0.37, b)], WHITE, 'glow')
+    return p
+
+
+def flame(p, r, h, z, inner, outer):
+    prof = [(0, 0), (r * 0.7, h * 0.05), (r, h * 0.22), (r * 0.95, h * 0.38), (r * 0.62, h * 0.6), (r * 0.26, h * 0.82), (0, h)]
+    col = mixc(inner, outer, lambda c: 0.15 + (c.z - z) / h * 1.3 - 1.2 * max(0, -c.y) * (1 if c.z < z + h * 0.5 else 0))
+    lathe(p, [(a, b + z) for a, b in prof], 9, col, 'glow', wob=lambda q, j, i: q + Vector((0.12 * h * max(0, (q.z - z) / h - 0.5), 0, 0)))
+
+
+def soul():
+    p = Part()
+    flame(p, 0.155, 0.62, -0.2, '#FFFFFF', '#2FD9D2')
+    for sg in (1, -1):
+        p.ball(0.03 + sg * 0.048, -0.115, 0.12, 0.026, '#0B3A44', 'glow', scale=(1, 0.6, 1.5))
+    return p
+
+
+def spark():
+    p = Part()
+    p.ball(0, 0, 0, 0.028, WHITE, 'glow')
+    return p
+
+
+def board():
+    """骨ボード。背骨の板、大腿骨の縁、頭蓋骨の舳先、霊魂の車輪"""
+    p = Part()
+    for i in range(8):
+        x = -0.42 + i * 0.105
+        up = 0.05 * max(0, 1 - i / 1.5)
+        p.slab(x, x + 0.092, -0.085, 0.085, 0.2 + up, 0.29 + up, BONE if i % 2 else '#D8CBB4', ch=0.018, bottom=True)
+        p.slab(x + 0.025, x + 0.067, -0.17, 0.17, 0.215 + up, 0.262 + up, BONE_D, ch=0.012)
+    for y in (-0.17, 0.17):
+        tube(p, [(-0.5, y, 0.31), (-0.36, y, 0.25), (0.34, y, 0.25), (0.46, y, 0.28)], [0.034, 0.03, 0.03, 0.034], 6, BONE)
+        for x, z in ((-0.52, 0.32), (0.47, 0.285)):
+            p.ball(x, y + 0.025, z, 0.042, BONE)
+            p.ball(x, y - 0.025, z, 0.042, BONE)
+    skull2(p, (0.56, 0, 0.34), 0.125, (0.72, -0.65, 0.2), '#5EF2E8')
+    for x in (-0.27, 0.27):
+        tube(p, [(x, -0.15, 0.1), (x, 0.15, 0.1)], [0.022, 0.022], 5, IRON)
+        for y in (-0.16, 0.16):
+            p.ball(x, y, 0.09, 0.088, '#5EF2E8', 'glow', scale=(1, 0.55, 1), sub=2)
+            p.ball(x, y - 0.045, 0.09, 0.035, '#0B3A44', 'glow', scale=(1, 0.4, 1))
+    return p
+
+
+def lantern():
+    p = Part()
+    p.slab(-0.17, 0.17, -0.17, 0.17, 0, 0.1, '#5B5175', ch=0.03)
+    p.slab(-0.11, 0.11, -0.11, 0.11, 0.1, 0.2, '#6D6288', ch=0.03)
+    tube(p, [(0, 0, 0.2), (0, 0, 1.24)], [0.045, 0.035], 6, IRON_L)
+    p.cone(0, 0, 0.62, 0.7, 0.07, 0.07, 6, BONE_D)
+    p.slab(-0.17, 0.17, -0.15, 0.15, 1.24, 1.30, BONE_D, ch=0.02, bottom=True)
+    for x in (-0.13, 0.13):
+        for y in (-0.11, 0.11):
+            tube(p, [(x, y, 1.3), (x * 0.92, y * 0.92, 1.62)], [0.016, 0.016], 4, IRON_L)
+    p.cone(0, 0, 1.62, 1.86, 0.235, 0.0, 4, '#5B5175')
+    tube(p, [(0, 0, 1.83), (0, 0, 2.02)], [0.018, 0], 5, BONE)
+    return p
+
+
+def lantern_fire():
+    p = Part()
+    flame(p, 0.095, 0.29, 1.31, '#FFFFFF', '#8FA0A8')
+    return p
+
+
+def arch_pts(half, rise_, z, n):
+    """とがったアーチの線。右の足元から頂点を通って左の足元まで"""
+    r = (half * half + rise_ * rise_) / (2 * half)
+    a1 = math.asin(rise_ / r)
+    right = [(half - r + r * math.cos(a1 * i / n), z + r * math.sin(a1 * i / n)) for i in range(n + 1)]
+    return right + [(-x, q) for x, q in right[-2::-1]]
+
+
+def gate():
+    """終点の霊門"""
+    p = Part()
+    st, st2 = '#5F5480', '#7A6E9E'
+    grime = lambda co: 0.55 + 0.45 * min(1, co.z / 0.9)
+    p.slab(-1.35, 1.35, -0.5, 0.35, 0, 0.07, st, ch=0.03)
+    p.slab(-1.15, 1.15, -0.36, 0.35, 0.07, 0.14, st2, ch=0.03)
+    for sg in (1, -1):
+        x = sg * 0.92
+        p.slab(x - 0.22, x + 0.22, -0.24, 0.24, 0.14, 0.34, st, ch=0.04, shade=grime)
+        for i in range(4):
+            w = 0.165 + (0.012 if i % 2 else 0)
+            p.slab(x - w, x + w, -w, w, 0.34 + i * 0.27, 0.34 + (i + 1) * 0.27 - 0.012, st2 if i % 2 else st, ch=0.02, shade=grime)
+        p.slab(x - 0.22, x + 0.22, -0.22, 0.22, 1.41, 1.5, BONE_D, ch=0.03, bottom=True)
+        p.cone(x, 0, 1.5, 2.08, 0.25, 0, 4, st)
+        for a in (-1, 1):
+            p.cone(x + a * 0.17, -0.17, 1.5, 1.72, 0.05, 0, 4, BONE)
+        tube(p, [(x, 0, 2.02), (x, 0, 2.24)], [0.02, 0], 5, BONE)
+    inner, outer = arch_pts(0.75, 0.72, 0.95, 6), arch_pts(0.93, 0.98, 0.95, 6)
+    for i in range(len(inner) - 1):
+        a, b, c, d = inner[i], outer[i], outer[i + 1], inner[i + 1]
+        prism(p, [a, b, c, d], -0.15, 0.15, BONE if i % 2 else BLOOD, k=0.92, side=st)
+    for i in range(5):
+        x = -0.6 + i * 0.3
+        z = 0.95 + 0.72 * (1 - abs(x) / 0.75) ** 0.75
+        tube(p, [(x, -0.02, z + 0.06), (x, -0.02, z - 0.26)], [0.03, 0], 5, IRON_L)
+    skull2(p, (0, -0.2, 1.86), 0.2, (0.15, -0.95, 0.25), '#FF3B55')
+    for sg in (1, -1):
+        tube(p, [(sg * 0.17, -0.12, 1.92), (sg * 0.36, -0.12, 2.0), (sg * 0.42, -0.12, 2.2)], [0.055, 0.04, 0], 6, BONE_D)
+    return p
+
+
+def gate_portal():
+    p = Part()
+    pts = [(0.76, 0.14)] + arch_pts(0.76, 0.73, 0.95, 6) + [(-0.76, 0.14)]
+    p.face([(x, 0.02, z) for x, z in pts], WHITE, 'portal')
+    return p
+
+
+# ---- 死神。x = 0 が鎌の先端（到達ライン）。奥行きはゲーム側で少しつぶす ----
+ROBE, ROBE_L = '#1D1534', '#33265A'
+HEAD = Vector((-0.98, -0.05, 2.08))
+FACE = Vector((0.62, -0.75, 0.22)).normalized()
+
+
+def reaper_body():
+    rnd, p = random.Random(5), Part()
+    def fold(q, j, i):
+        z = q.z
+        s = (1.09 if j % 2 else 0.9) if i < 5 else 1
+        return Vector((-1.08 - (1.9 - z) * 0.2 + q.x * s, q.y * s * 0.9, z + (rnd.uniform(-0.16, 0.12) if i == 0 else 0)))
+    seen = {}
+    wob = lambda q, j, i: seen.setdefault((j, i), fold(q, j, i))
+    lathe(p, [(0.56, 0.24), (0.5, 0.55), (0.41, 0.95), (0.36, 1.35), (0.38, 1.68), (0.27, 1.88), (0.12, 1.98)], 14,
+          mixc(ROBE, ROBE_L, lambda c: (c.z - 0.4) / 1.7), wob=wob)
+    # 肋骨
+    for i in range(4):
+        z = 1.66 - i * 0.12
+        w = 0.25 - i * 0.022
+        x0 = -1.03 - (1.9 - z) * 0.2
+        for sg in (1, -1):
+            tube(p, [(x0, -0.4, z), (x0 + sg * w * 0.6, -0.4, z + 0.03), (x0 + sg * w, -0.24, z + 0.06)], [0.026, 0.026, 0.012], 5, BONE, k=0.85)
+    tube(p, [(-1.07, -0.41, 1.74), (-1.13, -0.41, 1.22)], [0.03, 0.02], 5, BONE)
+    # フード（顔の側を開ける）
+    p2 = Part()
+    p2.ball(0, 0, 0, 0.41, ROBE_L, sub=2)
+    for f in list(p2.bm.faces):
+        d = f.calc_center_median().normalized()
+        if d.dot(FACE) > 0.5:
+            continue
+        back = lambda v: v + (-FACE * 0.55 + Vector((0, 0, 0.16))) * max(0, (-FACE).dot(v.normalized()) - 0.35)
+        p.face([HEAD + back(v.co) for v in f.verts], mixc(ROBE_L, '#4A3A78', lambda c: (c.z - HEAD.z) / 0.4))
+    p2.bm.free()
+    # フードの縁
+    a = FACE.cross(Vector((0, 0, 1))).normalized()
+    b = a.cross(FACE)
+    rim = [HEAD + FACE * 0.2 + (a * math.cos(t) + b * math.sin(t)) * 0.365 for t in (i * math.tau / 14 for i in range(15))]
+    tube(p, rim, [0.034] * 15, 5, '#6A57A0')
+    p.ball(*(HEAD + FACE * 0.02), 0.33, '#07050C', sub=2)
+    skull2(p, HEAD + FACE * 0.13 + Vector((0, 0, 0.03)), 0.245, FACE, WHITE)
+    # 袖
+    for pts in ([(-0.95, -0.3, 1.74), (-0.72, -0.44, 1.5), (-0.74, -0.46, 1.68)], [(-1.35, -0.3, 1.66), (-1.52, -0.42, 1.22), (-1.36, -0.46, 1.02)]):
+        tube(p, pts, [0.13, 0.15, 0.17], 8, ROBE_L)
+    return p
+
+
+def reaper_cloak():
+    """後ろへたなびくマント。先へ行くほどゲーム側で大きく波打たせる"""
+    p, nu, nv = Part(), 14, 8
+    jag = [0.1, -0.45, 0.25, -0.3, 0.42, -0.5, 0.2, -0.35, 0.05]
+    def pt(u, j):
+        v = j / nv
+        x = -1.1 - u * (2.75 + jag[j] * max(0, u - 0.55) / 0.45)
+        zt, zb = 1.98 - 0.25 * u - 0.25 * u * u, 0.32 + 0.45 * u - 0.2 * u * u
+        fold = 0.13 * math.sin(v * math.pi * 4 + u * 3) * (0.35 + u)
+        return Vector((x, 0.12 + 0.2 * math.sin(v * math.pi) - 0.25 * u + fold, zt + (zb - zt) * v))
+    col = mixc(ROBE_L, '#120C22', lambda c: (-1.1 - c.x) / 2.8 + 0.12)
+    for i in range(nu):
+        for j in range(nv):
+            u0, u1 = i / nu, (i + 1) / nu
+            p.face([pt(u1, j + 1), pt(u0, j + 1), pt(u0, j), pt(u1, j)], col, k=1.25 if j % 2 else 0.85)
+    # 光る縁
+    edge = [pt(i / nu, 0) for i in range(nu + 1)] + [pt(1, j) for j in range(1, nv + 1)] + [pt(i / nu, nv) for i in range(nu - 1, -1, -1)]
+    mid = Vector((-2.2, 0, 1.2))
+    for a, b in zip(edge, edge[1:]):
+        out = lambda q: q + Vector((q.x - mid.x, 0, (q.z - mid.z) * 1.6)).normalized() * 0.05
+        p.face([out(a), a, b, out(b)], WHITE, 'glow')
+    return p
+
+
+def reaper_scythe():
+    p, y = Part(), -0.5
+    tube(p, [(-1.72, y, 0.34), (-1.05, y, 1.36), (-0.42, y, 2.4)], [0.05, 0.045, 0.05], 7, '#6B5A8C')
+    p.ball(-1.74, y, 0.31, 0.075, BONE_D)
+    p.ball(-0.42, y, 2.38, 0.1, BONE_D, sub=2)
+    q = lambda a, b, c, t: tuple(a[i] * (1 - t) ** 2 + 2 * b[i] * t * (1 - t) + c[i] * t * t for i in (0, 1))
+    n = 10
+    top, tip, back = (-0.42, 2.44), (0.0, 0.79), (-0.62, 2.1)
+    outer = [q(top, (0.14, 2.28), tip, i / n) for i in range(n + 1)]
+    inner = [q(back, (-0.2, 1.86), tip, i / n) for i in range(n + 1)]
+    for i in range(n):
+        a, b, c, d = inner[i], inner[i + 1], outer[i + 1], outer[i]
+        quad = [a, b, c, d] if i < n - 1 else [a, b, d]
+        prism(p, quad, y - 0.03, y + 0.03, '#E2ECF7', k=2.0 if i % 2 else 2.3, side='#93A2B8')
+        e0 = tuple(d[k] + (a[k] - d[k]) * 0.22 for k in (0, 1))
+        e1 = tuple(c[k] + (b[k] - c[k]) * 0.22 for k in (0, 1))
+        p.face([(e0[0], y - 0.036, e0[1]), (e1[0], y - 0.036, e1[1]), (c[0], y - 0.036, c[1]), (d[0], y - 0.036, d[1])], WHITE, 'glow')
+    # 柄を握る骨の手
+    for x, z in ((-0.72, 1.89), (-1.34, 0.92)):
+        c = Vector((x, y - 0.03, z))
+        d = Vector((0.52, 0, 0.85))
+        p.ball(*(c + Vector((-0.05, 0.02, -0.02))), 0.075, BONE, sub=1)
+        for i in range(4):
+            o = c + d * (i - 1.5) * 0.045
+            tube(p, [o + Vector((-0.07, 0.0, 0.03)), o + Vector((-0.02, -0.07, 0.02)), o + Vector((0.06, -0.05, -0.03))], [0.02, 0.022, 0.012], 5, BONE)
+    return p
+
+
+def reaper_seal():
+    """魂で止まっている間の封印陣。原点が中心、正面向き"""
+    p, n = Part(), 40
+    pt = lambda r, a: (r * math.cos(a), 0, r * math.sin(a))
+    def band(r0, r1, m, off=0):
+        for i in range(m):
+            a, b = off + i * math.tau / m, off + (i + 1) * math.tau / m
+            p.face([pt(r0, a), pt(r0, b), pt(r1, b), pt(r1, a)][::-1], WHITE, 'glow')
+    band(1.12, 1.17, n)
+    band(0.96, 0.98, n)
+    for i in range(12):
+        a = i * math.tau / 12
+        p.face([pt(1.0, a - 0.03), pt(1.0, a + 0.03), pt(1.1, a + 0.03), pt(1.1, a - 0.03)][::-1], WHITE, 'glow')
+    for o in (0, math.pi / 3):
+        q = [Vector(pt(0.96, o + math.pi / 2 + i * math.tau / 3)) for i in range(3)]
+        for i in range(3):
+            tube(p, [q[i], q[(i + 1) % 3]], [0.012, 0.012], 4, WHITE, 'glow')
+    return p
+
+
+def reaper_chain():
+    """封印の鎖。斜め十字"""
+    p = Part()
+    for sg in (1, -1):
+        d = Vector((1.0 * sg, 0, 0.92)).normalized()
+        s = Vector((-d.z, 0, d.x))
+        for i in range(-7, 8):
+            c = d * i * 0.17
+            w = Vector((0, 0.05, 0)) if i % 2 else s * 0.055
+            pts = [c - d * 0.1, c - d * 0.05 + w, c + d * 0.05 + w, c + d * 0.1, c + d * 0.05 - w, c - d * 0.05 - w, c - d * 0.1]
+            tube(p, pts, [0.017] * 7, 4, WHITE, 'glow')
+    return p
+
+
+# ---- 奥の地面と遠景 ----
+def verge(seed):
+    """コースの奥の細い墓地の土。死神はこの上を滑る"""
+    rnd, p = random.Random(seed), Part()
+    soil = '#2C2340'
+    xs, ys = [-0.5, -0.2, 0.15, 0.5], [0, 0.26, 0.5]
+    h = {(i, j): (0 if i in (0, 3) else rnd.uniform(-0.02, 0.035)) - 0.03 for i in range(4) for j in range(3)}
+    for i in range(3):
+        for j in range(2):
+            p.face([(xs[i], ys[j], h[i, j]), (xs[i + 1], ys[j], h[i + 1, j]), (xs[i + 1], ys[j + 1], h[i + 1, j + 1]), (xs[i], ys[j + 1], h[i, j + 1])],
+                   soil, k=rnd.uniform(0.8, 1.15))
+    for _ in range(2):
+        x, y, r = rnd.uniform(-0.4, 0.4), rnd.uniform(0.1, 0.42), rnd.uniform(0.025, 0.05)
+        p.ball(x, y, -0.02, r, '#574B70', scale=(1.3, 1, 0.8))
+    for _ in range(3):
+        x, y = rnd.uniform(-0.45, 0.45), rnd.uniform(0.05, 0.45)
+        for k in (-1, 0, 1):
+            tube(p, [(x + k * 0.02, y, -0.03), (x + k * 0.05, y, rnd.uniform(0.06, 0.12))], [0.011, 0], 3, '#46385F')
+    return p
+
+
+def fence(broken_):
+    p = Part()
+    for i in range(5):
+        x = -0.4 + i * 0.2
+        if broken_ and i in (2, 3):
+            tube(p, [(x, 0, 0), (x + 0.06, 0, 0.2)], [0.016, 0.012], 4, IRON)
+            continue
+        tube(p, [(x, 0, 0), (x, 0, 0.5)], [0.016, 0.016], 4, IRON_L)
+        p.cone(x, 0, 0.5, 0.63, 0.034, 0, 4, BONE_D)
+    for z in (0.14, 0.42):
+        a, b = (-0.5, 0.5) if not broken_ else (-0.5, -0.12)
+        tube(p, [(a, 0, z), (b, 0, z)], [0.013, 0.013], 4, IRON)
+    return p
+
+
+STONE_F, STONE_D = '#7D72A0', '#5A5078'
+
+
+def cross(p, x, y, z, h, w, t, tilt=0, color=STONE_F):
+    mark = len(p.bm.verts)
+    p.slab(-t, t, -t, t, 0, h, color, ch=t * 0.3)
+    p.slab(-w, w, -t, t, h * 0.6, h * 0.6 + t * 2, color, ch=t * 0.3, bottom=True)
+    since(p, mark, Matrix.Translation((x, y, z)) @ Matrix.Rotation(tilt, 4, 'Y'))
+
+
+def window(p, x, y, z, w, h, color):
+    pts = [(x + a, z + b) for a, b in [(-w, 0), (w, 0), (w, h * 0.65), (0, h), (-w, h * 0.65)]]
+    p.face([(a, y, b) for a, b in pts], color, 'glow')
+
+
+def roof(p, x0, x1, y0, y1, z, h, color):
+    ym = (y0 + y1) / 2
+    p.face([(x0, y0, z), (x1, y0, z), (x1, ym, z + h), (x0, ym, z + h)], color)
+    p.face([(x1, y1, z), (x0, y1, z), (x0, ym, z + h), (x1, ym, z + h)], color, k=0.8)
+    p.face([(x1, y0, z), (x1, y1, z), (x1, ym, z + h)], color, k=0.7)
+    p.face([(x0, y1, z), (x0, y0, z), (x0, ym, z + h)], color, k=0.7)
+
+
+def cathedral():
+    p, amber = Part(), '#B8653A'
+    p.slab(-1.3, 0.1, -0.3, 0.4, 0, 0.72, STONE_F, ch=0.02)
+    roof(p, -1.36, 0.1, -0.36, 0.46, 0.72, 0.42, STONE_D)
+    for i in range(4):
+        x = -1.14 + i * 0.31
+        p.slab(x - 0.17, x - 0.12, -0.42, -0.28, 0, 0.6, STONE_D, ch=0.02)
+        window(p, x, -0.305, 0.2, 0.055, 0.36, amber)
+    def tower(x, w, h, s):
+        p.slab(x - w, x + w, -w, w, 0, h, STONE_F, ch=0.02)
+        p.slab(x - w - 0.03, x + w + 0.03, -w - 0.03, w + 0.03, h, h + 0.06, STONE_D, ch=0.02)
+        p.cone(x, 0, h + 0.06, h + s, w * 1.35, 0, 4, STONE_D)
+        for a in (-1, 1):
+            p.cone(x + a * w, -w, h + 0.06, h + 0.26, 0.04, 0, 4, STONE_F)
+        window(p, x, -w - 0.006, h - 0.42, w * 0.34, 0.32, amber)
+        cross(p, x, 0, h + s - 0.04, 0.2, 0.055, 0.012, color=STONE_F)
+    tower(0.28, 0.2, 1.18, 0.72)
+    tower(0.72, 0.14, 0.82, 0.5)
+    tower(-1.42, 0.12, 0.88, 0.42)
+    n, c = 10, (0.28, 0.54)
+    p.face([(c[0] + 0.1 * math.cos(i * math.tau / n), -0.207, c[1] + 0.15 * math.sin(i * math.tau / n)) for i in range(n)], '#D0304A', 'glow')
+    return p
+
+
+def peaks():
+    """つなげて並べる山並み（幅7）"""
+    rnd, p = random.Random(21), Part()
+    n = 14
+    hs = [0.25, 0.55, 0.9, 0.7, 1.15, 0.8, 0.5, 0.75, 1.3, 0.95, 0.6, 0.85, 0.55, 0.4, 0.25]
+    xs = [-3.5 + i * 0.5 + (rnd.uniform(-0.12, 0.12) if 0 < i < n else 0) for i in range(n + 1)]
+    for i in range(n):
+        a, b = (xs[i], 0, hs[i]), (xs[i + 1], 0, hs[i + 1])
+        ma, mb = (xs[i], -0.35, hs[i] * 0.4), (xs[i + 1] , -0.35, hs[i + 1] * 0.4)
+        k = rnd.uniform(0.75, 1.15)
+        p.face([ma, mb, b], STONE_D, k=k)
+        p.face([ma, b, a], STONE_D, k=k * 0.85)
+        p.face([(xs[i], -0.6, 0), (xs[i + 1], -0.6, 0), mb, ma], STONE_D, k=k * 0.7)
+    return p
+
+
+def ruin():
+    """崩れた石柱とアーチ"""
+    rnd, p = random.Random(8), Part()
+    for x, h in ((-0.42, 5), (0.42, 4)):
+        for i in range(h):
+            j = rnd.uniform(-0.015, 0.015)
+            p.slab(x - 0.12 + j, x + 0.12 + j, -0.12, 0.12, i * 0.19, i * 0.19 + 0.18, STONE_F if i % 2 else STONE_D, ch=0.02)
+        p.slab(x - 0.16, x + 0.16, -0.16, 0.16, h * 0.19, h * 0.19 + 0.07, STONE_F, ch=0.02, bottom=True)
+    a, b = arch_pts(0.34, 0.42, 1.02, 5), arch_pts(0.52, 0.62, 1.02, 5)
+    for i in range(len(a) - 1):
+        if i < 3:
+            continue   # 右側は崩れ落ちている
+        prism(p, [a[i], b[i], b[i + 1], a[i + 1]], -0.1, 0.1, STONE_F if i % 2 else STONE_D, side=STONE_D)
+    for x, y, r in ((0.75, -0.1, 0.1), (0.62, -0.25, 0.07), (0.1, -0.2, 0.06), (0.92, 0.05, 0.06)):
+        p.slab(x - r, x + r, y - r, y + r, 0, r * 1.2, STONE_D, ch=0.02)
+    return p
+
+
+def tree(seed, lean):
+    rnd, p = random.Random(seed), Part()
+    def grow(a, d, l, r, depth):
+        b = a + d * l
+        m = a + d * l * 0.5 + Vector((rnd.uniform(-1, 1), 0, rnd.uniform(-0.5, 0.5))) * l * 0.14
+        tube(p, [a, m, b], [r, r * 0.8, r * 0.58 if depth else 0], 5 if depth > 1 else 4, '#4A3F66')
+        if depth:
+            for sg in ((-1, 1) if depth != 2 else (-1, 1, 0.2)):
+                t = sg * rnd.uniform(0.45, 0.95)
+                q = Vector((d.x * math.cos(t) + d.z * math.sin(t), rnd.uniform(-0.25, 0.25), d.z * math.cos(t) - d.x * math.sin(t) + 0.12)).normalized()
+                grow(b, q, l * rnd.uniform(0.58, 0.78), r * 0.58, depth - 1)
+    grow(Vector((0, 0, 0)), Vector((lean, 0, 1)).normalized(), 0.6, 0.085, 3)
+    for sg in (-1, 1):
+        tube(p, [(0, 0, 0.12), (sg * 0.2, -0.05, 0)], [0.06, 0], 4, '#4A3F66')
+    return p
+
+
+def graves():
+    p = Part()
+    def stone(x, y, w, h, tilt):
+        mark = len(p.bm.verts)
+        pts = [(-w, 0), (w, 0), (w, h * 0.68)] + [(w * math.cos(a), h * 0.68 + h * 0.32 * math.sin(a)) for a in (math.pi * i / 6 for i in range(1, 6))] + [(-w, h * 0.68)]
+        prism(p, pts, -0.05, 0.05, STONE_F, side=STONE_D)
+        p.slab(-w * 0.45, w * 0.45, -0.058, -0.05, h * 0.55, h * 0.6, '#2A2140', ch=0)
+        p.slab(-w * 0.12, w * 0.12, -0.058, -0.05, h * 0.35, h * 0.78, '#2A2140', ch=0)
+        since(p, mark, Matrix.Translation((x, y, 0)) @ Matrix.Rotation(tilt, 4, 'Y'))
+    stone(-0.5, 0, 0.14, 0.46, 0.08)
+    stone(0.52, 0.05, 0.12, 0.38, -0.14)
+    stone(0.16, -0.12, 0.1, 0.28, 0.05)
+    cross(p, -0.12, 0.08, 0, 0.82, 0.2, 0.045, 0.1)
+    for x, r in ((-0.5, 0.22), (0.2, 0.26), (0.55, 0.18)):
+        p.ball(x, -0.05, -0.02, r, '#3A3052', scale=(1.3, 0.8, 0.3))
+    return p
+
+
+def crypt():
+    p = Part()
+    p.slab(-0.55, 0.55, -0.42, 0.3, 0, 0.09, STONE_D, ch=0.03)
+    p.slab(-0.44, 0.44, -0.28, 0.28, 0.09, 0.66, STONE_F, ch=0.02)
+    prism(p, [(-0.54, 0.66), (0.54, 0.66), (0, 1.0)], -0.36, 0.3, STONE_D, side=STONE_F)
+    for x in (-0.36, 0.36):
+        tube(p, [(x, -0.34, 0.09), (x, -0.34, 0.66)], [0.055, 0.045], 6, STONE_F)
+    window(p, 0, -0.286, 0.09, 0.14, 0.46, '#0D0916')
+    window(p, 0, -0.292, 0.16, 0.045, 0.16, '#3FB9B4')
+    cross(p, 0, -0.03, 0.96, 0.3, 0.08, 0.02)
+    return p
+
+
 def build():
     old = bpy.data.scenes.get(SCENE)
     if old:
@@ -287,11 +788,18 @@ def build():
         'Floor1': floor(1, [(0, .56, 0, .5), (.56, 1, 0, .5), (0, .38, .5, 1), (.38, 1, .5, 1)]),
         'Floor2': floor(2, [(0, 1, 0, .36), (0, .5, .36, 1), (.5, 1, .36, .7), (.5, 1, .7, 1)]),
         'Floor3': floor(3, [(0, .4, 0, .62), (.4, 1, 0, .3), (.4, 1, .3, .62), (0, .66, .62, 1), (.66, 1, .62, 1)]),
-        'Swamp': swamp(), 'Boost': boost(), 'Pad': pad(), 'PadRing': pad_ring(), 'Goal': goal(),
+        'Swamp': swamp(), 'Boost': boost(), 'Pad': pad(), 'Goal': goal(),
         'PitWall': pit_wall(), 'PitBottom': pit_bottom(), 'PitEdge': pit_edge(),
         'HurdleA': ha, 'HurdleB': hb,
         'HurdleALow': cut(ha, False), 'HurdleAHigh': cut(ha, True),
         'HurdleBLow': cut(hb, False), 'HurdleBHigh': cut(hb, True),
+        'Ring': ring(), 'Soul': soul(), 'Spark': spark(), 'Board': board(),
+        'Lantern': lantern(), 'LanternFire': lantern_fire(), 'Gate': gate(), 'GatePortal': gate_portal(),
+        'ReaperBody': reaper_body(), 'ReaperCloak': reaper_cloak(), 'ReaperScythe': reaper_scythe(),
+        'ReaperSeal': reaper_seal(), 'ReaperChain': reaper_chain(),
+        'Verge1': verge(1), 'Verge2': verge(2), 'Fence1': fence(False), 'Fence2': fence(True),
+        'Cathedral': cathedral(), 'Peaks': peaks(), 'Ruin': ruin(), 'TreeA': tree(4, 0.12), 'TreeB': tree(9, -0.2),
+        'Graves': graves(), 'Crypt': crypt(),
     }
     report = []
     for i, (name, p) in enumerate(parts.items()):
@@ -304,7 +812,7 @@ def build():
         me.color_attributes.active_color_index = 0
         me.color_attributes.render_color_index = 0
         o = bpy.data.objects.new(name, me)
-        o.location = (i % 6 * 1.6, -(i // 6) * 1.8, 0)   # 見やすく並べるだけ。ゲームは位置を無視する
+        o.location = (i % 6 * 1.6, -(i // 6) * 1.8, 0) if i < 24 else (i % 6 * 5 - 8, (i // 6 - 3) * 3, 0)   # 見やすく並べるだけ。ゲームは位置を無視する
         sc.collection.objects.link(o)
         report.append(f'{name}:{len(me.polygons)}')
     return sc, report

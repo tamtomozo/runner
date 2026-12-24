@@ -4,7 +4,7 @@
   const { C, course, cell, rowOf, isPit, newState, step, trainX } = SIM;
   const cv = document.getElementById('c'), main = cv.getContext('2d');
   let g = main;   // いま描いている先
-  const S3 = window.STAGE3D || null, in3d = () => !!(S3 && S3.ready);   // 3d.html のときだけ、床・穴・障害物を stage3d.js が描く
+  const S3 = window.STAGE3D || null, in3d = () => !!(S3 && S3.ready);   // 3d.html のときだけ、主人公たち以外を stage3d.js が描く
 
   const COL = {
     ink: '#090710', white: '#F4EDE1', bone: '#EDE4D3', boneShade: '#A99C88',
@@ -354,6 +354,10 @@
     g.globalAlpha = 0.16; disc(COL.void, mx - 10, my - 6, 10); disc(COL.void, mx + 12, my + 8, 7);
     g.globalAlpha = 1;
 
+    if (!in3d()) drawScenery(top);
+    drawAir(top);
+  }
+  function drawScenery(top) {
     // 遠景1: 遠い山脈と大聖堂の尖塔シルエット
     const farC = mix('#181129', '#2E0D1E', vivid);
     const farPer = 560, farOff = -((cam * S * 0.08) % farPer);
@@ -399,6 +403,8 @@
     }
     g.globalAlpha = 1;
 
+  }
+  function drawAir(top) {
     // 漂う魂火の微粒子（静的な動き軽減時は抑える）
     if (!calm.matches) {
       for (let n = 0; n < 10; n++) {
@@ -751,6 +757,7 @@
   }
   function drawPickup(c, r) {
     if (s.got.includes(c * 4 + r)) return;
+    if (in3d()) return S3.mask(g, X(c + 0.5, r + 0.5), Y(r + 0.5), c, r);
     const x = X(c + 0.5, r + 0.5), y = Y(r + 0.5), q = calm.matches ? 0.5 : (clock * 1.2) % 1;
     g.strokeStyle = COL.soul; g.lineWidth = 3; g.globalAlpha = (1 - q) * 0.9;
     g.beginPath(); g.ellipse(x, y, SX + 30 * q, SY + 13 * q, 0, 0, 7); g.stroke();
@@ -778,6 +785,7 @@
   }
   function drawSoul(c, r) {
     if (s.souls.includes(c * 4 + r)) return;
+    if (in3d()) return S3.mask(g, X(c + 0.5, r + 0.5), Y(r + 0.5), c, r);
     const x = X(c + 0.5, r + 0.5), y = Y(r + 0.5);
     const bob = calm.matches ? 0 : Math.sin(clock * 4.5 + c) * 6;
     const pulse = calm.matches ? 0.5 : (clock * 1.1 + c * 0.17) % 1;
@@ -1294,6 +1302,18 @@
     return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), a[3], a[4]];
   }
 
+  const deckTilt = () => s.ground ? 0 : clamp(-s.vy * 0.03, -0.35, 0.25);
+  // stage3d.js に渡す、このコマの様子
+  function scene3d(sx, sy) {
+    const up = y => rise(y) * 0.72 / rise(0.72);   // 2D版の高さの縮め方に合わせる
+    return {
+      cam, oy, sx, sy, clock, calm: calm.matches, vivid, x: s.x, hit: s.hit, sliced: s.sliced, souls: s.souls, got: s.got,
+      ride: s.board ? { x: s.x, y: up(s.y), z: s.z, a: deckTilt(), shade: isPit(s.x, s.z) ? 0 : 1 / (1 + Math.max(0, s.y) * 0.35) } : null,
+      loose: loose && { x: loose.x, y: up(loose.y), z: loose.z, a: loose.a, t: loose.t },
+      reaper: { nose: trainPos(trainClock()), frozen: isFrozen(), t: isFrozen() ? trainClock() : clock },
+    };
+  }
+
   function drawHero(dt) {
     let pose = 'run', ph = phase;
     if (mode === 'ready') pose = 'idle';
@@ -1309,7 +1329,8 @@
 
     g.save();
     if (s.fall) { g.beginPath(); g.rect(0, 0, W, Y(rowOf(s.z))); g.clip(); }
-    shadow(s.x, s.z, Math.max(0, s.y), 0.9);
+    const board3 = s.board && in3d();   // 3Dのボードは影ごと stage3d.js が描く
+    if (!board3) shadow(s.x, s.z, Math.max(0, s.y), 0.9);
     // 着地加速タイミングの魔法陣リング
     if (mode === 'run' && !s.board && !s.ground && !s.fall && s.vy < 0 && s.y > 0 && !isPit(s.x, s.z)) {
       const q = 1 + s.y * 0.9;
@@ -1322,11 +1343,10 @@
       line(COL.white, 9.5, scarf, 0.95);
       line(s.reap > 0 ? COL.soul : '#4A90D9', 3, scarf, 0.9);
     }
-    const deckTilt = s.ground ? 0 : clamp(-s.vy * 0.03, -0.35, 0.25);
     const neck = figure(px, py, pose, ph, s.vx, s.vy, COL.jersey, true, F, { reap: s.reap, swing: s.swing, glideT: s.glideT, winT, heroAnim: true, rdt: dt / C.PACE });
     // 首元のタオル結び目
     disc(COL.white, neck[0], neck[1] + 2, 4.2 * F);
-    if (s.board) drawBoard(px, py + 14 * F, deckTilt, COL.bone, true, false);
+    if (s.board && !board3) drawBoard(px, py + 14 * F, deckTilt(), COL.bone, true, false);
     g.restore();
 
     const n = 9, seg = (5.5 + 4 * vivid) * F;
@@ -1584,13 +1604,12 @@
     const d3 = in3d();
     if (d3) g = S3.sky;
     g.setTransform(k, 0, 0, k, qx * k, qy * k);
-    drawSky(); drawTrain();
+    drawSky();
     if (d3) {
-      S3.draw({ cam, oy, sx: qx, sy: qy, clock, calm: calm.matches, vivid, hit: s.hit, sliced: s.sliced });
+      S3.draw(scene3d(qx, qy));
       g = main; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
       g.setTransform(k, 0, 0, k, qx * k, qy * k);
-    } else drawFloor();
-    drawStations();
+    } else { drawTrain(); drawFloor(); drawStations(); }
 
     // 着地ホップの霊光波紋
     for (const h of hops) {
@@ -1629,7 +1648,7 @@
       const o = loose; o.t -= dt; o.vy -= 25 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.a += o.va * dt;
       if (o.y < 0 && !isPit(o.x, o.z)) { o.y = 0; o.vy = Math.abs(o.vy) * 0.4; }
       if (o.t <= 0 || o.y < 0) loose = null;
-      else { g.globalAlpha = Math.min(1, o.t * 3); drawBoard(X(o.x, o.z), Y(o.z, o.y), o.a, COL.bone, true, false); g.globalAlpha = 1; }
+      else if (!d3) { g.globalAlpha = Math.min(1, o.t * 3); drawBoard(X(o.x, o.z), Y(o.z, o.y), o.a, COL.bone, true, false); g.globalAlpha = 1; }
     }
     // パーティクル
     for (const p of parts) {
