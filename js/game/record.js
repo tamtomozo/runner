@@ -12,7 +12,13 @@
   G.best = null;   // rem: 自己ベスト残り時間、time: 完走タイム、rec と ghost: ゴースト
   try { G.best = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (G.best && G.best.rec && !G.best.ghost) G.best.ghost = G.best.time;
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(G.best)); } catch (e) {} };
+  // 自己ベストは残り時間なので、カウントダウンの初期値を変えたら、その差だけ直す（limit のない記録は初期値 48 のころのもの）
+  if (G.best) {
+    const d = C.LIMIT - (G.best.limit || 48);
+    for (const k of ['rem', 'ghostRem']) if (G.best[k] !== undefined) G.best[k] = Math.max(0, G.best[k] + d);
+    G.best.limit = C.LIMIT;
+  }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(Object.assign(G.best, { limit: C.LIMIT }))); } catch (e) {} };
   G.ghostOn = true;
   try { G.ghostOn = localStorage.getItem('run.ghost') !== '0'; } catch (e) {}
   G.ghostRec = null;

@@ -1,5 +1,5 @@
 // コースの検証: node tools/check.js
-// 「押しっぱなし」「着地加速なし」「ほぼ最速」の3通りで完走タイム（実際の秒）を出す
+// 「押しっぱなし」「普通（小技なし・転倒なし）」「着地加速なし」「ほぼ最速」の4通りで完走タイム（実際の秒）を出す
 const S = require('../js/sim.js');
 const { C, course } = S;
 const HOLD = 10; // 1手 = 10ステップ
@@ -13,7 +13,7 @@ function hold() {
   return { time: s.finish, trainT: s.trainT, rem: s.finishRem, ev: n };
 }
 
-function beam(width, allowHop) {
+function beam(width, ban = []) {   // ban: 起こしてはいけない出来事
   const acts = [];
   for (const dz of [0, 1, -1]) for (const j of [0, 1]) acts.push({ dz, j });
   let front = [{ s: S.newState(), j: 0, p: null, a: null }];
@@ -24,7 +24,7 @@ function beam(width, allowHop) {
       for (let k = 0; k < HOLD; k++) {
         const ev = [];
         S.step(s, { dx: 1, dz: a.dz, jump: !!a.j, press: k === 0 && a.j && !node.j }, ev);
-        if (!allowHop && ev.includes('hop')) bad = true;
+        if (ban.some(e => ev.includes(e))) bad = true;
         if (s.finish) break;
       }
       if (bad) continue;
@@ -46,7 +46,7 @@ function beam(width, allowHop) {
 module.exports = { beam, HOLD };
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 if (!isMainThread && workerData && workerData.check) {
-  const r = beam(150, workerData.hop);
+  const r = beam(150, workerData.ban);
   parentPort.postMessage(r && { time: r.time, rem: r.rem, hits: r.hits, sliced: r.sliced, souls: r.souls, boards: r.boards });
 } else if (require.main === module) {
   console.log('length', course.length, 'stations', course.stations.join(' '), 'limit', (C.LIMIT / C.PACE).toFixed(2));
@@ -120,8 +120,8 @@ if (!isMainThread && workerData && workerData.check) {
     console.log('soul freeze at', col, ev.join(','), 'trainDelta', (S.trainX(s.trainT) - tr0).toFixed(3), 'trainTDelta', (s.trainT - t0).toFixed(3), 'heroMoved', (s.x - x0).toFixed(2), 'freezeLeft', (s.freeze / C.PACE).toFixed(2) + 's');
   }
   const h = hold(); console.log('hold right ', (h.time / C.PACE).toFixed(2), 'rem', (h.rem / C.PACE).toFixed(2), JSON.stringify(h.ev));
-  for (const [name, hop] of [['no hop     ', false], ['near best  ', true]]) {
-    new Worker(__filename, { workerData: { check: true, hop } })
+  for (const [name, ban] of [['normal     ', ['hop', 'boost', 'board', 'soul', 'glide', 'hit', 'fall']], ['no hop     ', ['hop']], ['near best  ', []]]) {
+    new Worker(__filename, { workerData: { check: true, ban } })
       .on('message', r => console.log(name, r ? (r.time / C.PACE).toFixed(2) + 's rem ' + (r.rem / C.PACE).toFixed(2) + 's hits ' + r.hits + ' sliced ' + r.sliced + ' souls ' + r.souls + ' boards ' + r.boards : 'UNFINISHED'));
   }
 }
