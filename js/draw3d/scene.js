@@ -3,7 +3,7 @@
   'use strict';
   const { C, rowOf, isPit } = SIM;
   const G = RUN.G, V = RUN.V, {
-    calm, COL, F, clamp, rise, S3, g, trainClock, isFrozen, trainPos, bodyPose, sweat, ghostLook, deckTilt, heroLook, heroOpts,
+    calm, COL, F, clamp, rise, S3, g, trainClock, isFrozen, trainPos, trainZ, strike, bodyPose, sweat, ghostLook, deckTilt, heroLook, heroOpts,
     hopRing, towel,
   } = RUN;
 
@@ -20,7 +20,7 @@
       },
       ghost: gh && { x: gh.x, y: up(gh.y), z: gh.z, board: gh.up, tilt: 0, shade: fade(gh.x, gh.y, gh.z), look: gh, body: bodyPose(gh.pose, gh.ph, 10, 1, gh.opts) },
       loose: G.loose && { x: G.loose.x, y: up(G.loose.y), z: G.loose.z, a: G.loose.a, t: G.loose.t },
-      reaper: { nose: trainPos(trainClock()), frozen: isFrozen(), t: isFrozen() ? trainClock() : G.clock },
+      reaper: { color: COL.tiers[G.tier], nose: trainPos(trainClock()), z: trainZ(), strike: strike(), frozen: isFrozen(), t: isFrozen() ? trainClock() : G.clock },
     };
   }
   // 3Dの主人公に重ねる2Dの印: 滑空の残量と、焦りの汗

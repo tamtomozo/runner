@@ -16,11 +16,15 @@
     G.vivid += (clamp((v - 9.5) / 5, 0, 1) - G.vivid) * e;
     G.lead += (clamp((v - 5) / 9, 0, 1) - G.lead) * (1 - Math.exp(-dt * 2));
     G.cam = camTarget();
-    if (G.mode === 'goal' || G.mode === 'fail') { const q = calm.matches ? 1 : clamp(G.endT / (G.mode === 'goal' ? 0.9 : 0.7), 0, 1); G.cam = lerp(G.cam, course.length - V.W / S * 0.12, q * q * (3 - 2 * q)); }
+    if (G.mode === 'goal' || G.mode === 'fail') {   // 逃げ切ったら終点へ、追いつかれたら死神も入るように主人公を右へ寄せる
+      const goal = G.mode === 'goal', q = calm.matches ? 1 : clamp(G.endT / (goal ? 0.9 : 0.35), 0, 1);
+      G.cam = lerp(G.cam, goal ? course.length - V.W / S * 0.12 : G.s.x - V.W / S * 0.42, q * q * (3 - 2 * q));
+    }
     V.oy = 0; V.oy = G.s.fall ? 0 : Math.max(0, 106 - Y(G.s.z, G.s.y));
     G.shake = Math.max(0, G.shake - dt * 4);
     G.freezeFlash = Math.max(0, G.freezeFlash - dt * 2.5);
     G.goFlash = Math.max(0, G.goFlash - dt / C.PACE);
+    G.shift.t += dt / C.PACE;
     if (G.split && (G.split.t += dt / C.PACE) > RUN.SPLIT_SHOW) G.split = null;
     G.phase += v * dt * 1.55;
 
@@ -34,7 +38,8 @@
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
       g.setTransform(V.k, 0, 0, V.k, qx * V.k, qy * V.k);
       heroMarks(now.hero);
-    } else { drawTrain(); drawFloor(); drawStations(); }
+    } else if (G.mode === 'fail') { drawFloor(); drawStations(); drawTrain(); }   // 追いついた死神は床の上まで来る
+    else { drawTrain(); drawFloor(); drawStations(); }
 
     drawHops(dt, d3);
     if (!d3) drawRows(dt);
@@ -68,7 +73,7 @@
         mode: G.mode, count: G.countNum, winT: G.winT, paused: G.paused, touch: G.touch, ghostOn: G.ghostOn, menu: G.menu, armed: !!armed(), hasGhost: !!(G.best && G.best.rec), ghostTime: G.best && G.best.ghost,
         x: G.s.x, y: G.s.y, z: G.s.z, vx: G.s.vx, t: G.s.t, trainT: G.s.trainT, rem: remTime(), freeze: G.s.freeze, frozen: isFrozen(),
         souls: G.s.souls.length, board: G.s.board, glide: G.s.glide, glideT: G.s.glideT, reap: G.s.reap, swing: G.s.swing,
-        sliced: G.s.sliced.length, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
+        sliced: G.s.sliced.length, tier: G.tier, reaper: G.reaper, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
         ghost: ghostAt(), train: trainPos(trainClock()),
       };
     },

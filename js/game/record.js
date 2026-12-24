@@ -9,13 +9,13 @@
   try { Object.keys(localStorage).filter(k => k.startsWith('run.best.') && !k.startsWith(SAVE)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
 
   function hash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
-  G.best = null;   // rem: 自己ベスト残り時間、time: 完走タイム、rec と ghost: ゴースト、splits: 各駅を通ったときの死神の時計（trainT）
+  G.best = null;   // rem: 自己ベスト残り時間、time: 完走タイム、rec と ghost: ゴースト、splits: 各駅を通ったときの死神の時計（trainT）、beaten: 振り切った死神の数
   try { G.best = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (G.best && G.best.rec && !G.best.ghost) G.best.ghost = G.best.time;
   // 自己ベストは残り時間なので、カウントダウンの初期値を変えたら、その差だけ直す（limit のない記録は初期値 48 のころのもの）
   if (G.best) {
     const d = C.LIMIT - (G.best.limit || 48);
-    for (const k of ['rem', 'ghostRem']) if (G.best[k] !== undefined) G.best[k] = Math.max(0, G.best[k] + d);
+    for (const k of ['rem', 'ghostRem']) if (G.best[k] !== undefined) G.best[k] += d;
     G.best.limit = C.LIMIT;
   }
   // 駅の記録がない古い自己ベストは、ゴーストの走りから駅を通った時計を割り出す。魂の停止も数え直し、最後の残り時間が合わなければ使わない

@@ -25,7 +25,13 @@
     SOUL_FREEZE: 2.1,   // 魂を取ったときのカウントダウン・幽霊列車の一時停止時間（ゲーム内秒 = 実時間3.0秒）
     RESPAWN: 0.3,
     LIMIT: 69 * PACE,   // カウントダウン初期値（幽霊列車が終点に着く時間）。実際の69秒 = 小技なしで転ばずに走った時間（tools/check.js の normal）の切り上げ
-    TRAIN_START: -3,    // 死神の出発位置。主人公（2）のすぐ後ろ。終点に着く時刻は LIMIT で決まり、ここを変えても変わらない
+    // 死神の段。値は、死神が終点に着くまでの時間（区間ごとの調整の前）。逃げ切ると、より速い死神が現れる
+    //   記録（finishRem）はどの段でも LIMIT − 死神の時計 で持つので、段が違っても比べられる
+    TIERS: [69, 60, 50, 40].map(t => t * PACE),
+    TRAIN_START: -18,   // 死神の出発位置。主人公は 2 から走り出し、死神に追いつかれたら負け。近づけるほど、走り出しと転倒に厳しくなる（−18 で、1段目は1回転んでも立て直せる）
+    // 区間の追い比べ。駅に着くたびに、その区間で死神より速かった（遅かった）時間のこの割合だけ、死神の到着を早く（遅く）する
+    //   1 未満なら、速く走って余りが減ることはない（1秒速く走れば、余りは少なくとも 1 − CHASE 秒増える）
+    CHASE: 0.7,
   };
 
   // ---- コース ----
@@ -258,13 +264,21 @@
     if (!s.finish && s.x >= course.length) {
       const over = (s.x - course.length) / Math.max(s.vx, 1);
       s.finish = s.t - over;
-      s.finishRem = Math.max(0, C.LIMIT - (frozen ? s.trainT : Math.max(0, s.trainT - over)));
+      s.finishRem = C.LIMIT - (frozen ? s.trainT : Math.max(0, s.trainT - over));   // 死神を遅くして逃げ切ると、負になることもある
       ev.push('goal');
     }
   }
 
-  const trainX = t => C.TRAIN_START + (course.length - C.TRAIN_START) * t / C.LIMIT;
+  // ---- 死神。いまの速さのまま進むと時刻 at に終点へ着く。t と x: 最後に速さが変わった時刻と位置（時刻はどれも trainT） ----
+  const newReaper = limit => ({ t: 0, x: C.TRAIN_START, at: limit });
+  const reaperV = r => (course.length - r.x) / (r.at - r.t);
+  const reaperX = (r, t) => r.x + reaperV(r) * (t - r.t);
+  const reaperLead = (r, t, x) => (x - reaperX(r, t)) / reaperV(r);   // 死神があと何秒で x に着くか。0 なら追いつかれた
+  // 主人公が駅に着いたとき。dist と took: いま走り終えた区間の長さと、かかった時間
+  function chase(r, t, dist, took) {
+    return { t, x: reaperX(r, t), at: Math.max(t + C.PACE, r.at - C.CHASE * (dist / reaperV(r) - took)) };
+  }
 
-  const api = { C, course, cell, rowOf, tileAt, isPit, newState, clone, step, trainX };
+  const api = { C, course, cell, rowOf, tileAt, isPit, newState, clone, step, newReaper, reaperV, reaperX, reaperLead, chase };
   if (typeof module !== 'undefined') module.exports = api; else root.SIM = api;
 })(typeof window !== 'undefined' ? window : globalThis);

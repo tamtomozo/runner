@@ -47,11 +47,30 @@ function beam(width, ban = [], want = 0) {   // ban: 起こしてはいけない
   return null;
 }
 
+// 見つけた走りで、死神の段ごとに競走させる。駅ごとに死神の速さが変わったうえでの、逃げ切ったときの差と、いちばん迫られたときの差（追いつかれたら x と位置）
+function races(path) {
+  const s = S.newState(), ends = [], trail = []; let was = false;
+  for (const a of path) for (let k = 0; k < HOLD && !s.finish; k++) {
+    S.step(s, { dx: 1, dz: a.dz, jump: a.j, press: k === 0 && a.j && !was }, []);
+    trail.push([s.trainT, s.x]);
+    while (ends.length < course.stations.length && s.x >= course.stations[ends.length]) ends.push(s.trainT);
+    if (k === 0) was = a.j;
+  }
+  return C.TIERS.map(limit => {
+    let r = S.newReaper(limit), k = 0, near = Infinity;
+    for (const [t, x] of trail) {
+      near = Math.min(near, S.reaperLead(r, t, x));
+      if (near <= 0) return Math.round(limit / C.PACE) + ':x@' + Math.round(x);
+      if (t === ends[k]) { r = S.chase(r, t, course.stations[k] - (k ? course.stations[k - 1] : 0), t - (k ? ends[k - 1] : 0)); k++; }
+    }
+    return Math.round(limit / C.PACE) + ':' + ((r.at - (C.LIMIT - s.finishRem)) / C.PACE).toFixed(1) + '(' + (near / C.PACE).toFixed(1) + ')';
+  }).join(' ');
+}
 module.exports = { beam, HOLD };
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 if (!isMainThread && workerData && workerData.check) {
   const r = beam(150, workerData.ban, workerData.want);
-  parentPort.postMessage(r && { time: r.time, rem: r.rem, hits: r.hits, sliced: r.sliced, souls: r.souls, boards: r.boards });
+  parentPort.postMessage(r && { time: r.time, rem: r.rem, hits: r.hits, sliced: r.sliced, souls: r.souls, boards: r.boards, races: races(r.path) });
 } else if (require.main === module) {
   console.log('length', course.length, 'stations', course.stations.join(' '), 'limit', (C.LIMIT / C.PACE).toFixed(2));
   // スケボーあり・なしで、最初の減速床に最高速で入ったときの最低速度
@@ -119,9 +138,9 @@ if (!isMainThread && workerData && workerData.check) {
     const s = Object.assign(S.newState(), { x: col - 0.5, z: 2.5, vx: C.RUN });
     const ev = [];
     while (s.souls.length === 0 && s.x < col + 2) S.step(s, { dx: 1, dz: 0, jump: false, press: false }, ev);
-    const t0 = s.trainT, tr0 = S.trainX(s.trainT), x0 = s.x;
+    const reaper = S.newReaper(C.LIMIT), t0 = s.trainT, tr0 = S.reaperX(reaper, s.trainT), x0 = s.x;
     for (let k = 0; k < 120; k++) S.step(s, { dx: 1, dz: 0, jump: false, press: false }, []);
-    console.log('soul freeze at', col, ev.join(','), 'trainDelta', (S.trainX(s.trainT) - tr0).toFixed(3), 'trainTDelta', (s.trainT - t0).toFixed(3), 'heroMoved', (s.x - x0).toFixed(2), 'freezeLeft', (s.freeze / C.PACE).toFixed(2) + 's');
+    console.log('soul freeze at', col, ev.join(','), 'trainDelta', (S.reaperX(reaper, s.trainT) - tr0).toFixed(3), 'trainTDelta', (s.trainT - t0).toFixed(3), 'heroMoved', (s.x - x0).toFixed(2), 'freezeLeft', (s.freeze / C.PACE).toFixed(2) + 's');
   }
   const h = hold(); console.log('hold right ', (h.time / C.PACE).toFixed(2), 'rem', (h.rem / C.PACE).toFixed(2), JSON.stringify(h.ev));
   const plain = ['hop', 'boost', 'board', 'glide', 'hit', 'fall'];
@@ -130,7 +149,7 @@ if (!isMainThread && workerData && workerData.check) {
     const job = jobs.shift(); if (!job) return;
     const [name, ban, want] = job;
     new Worker(__filename, { workerData: { check: true, ban, want } })
-      .on('message', r => { console.log(name, r ? (r.time / C.PACE).toFixed(2) + 's rem ' + (r.rem / C.PACE).toFixed(2) + 's hits ' + r.hits + ' sliced ' + r.sliced + ' souls ' + r.souls + ' boards ' + r.boards : 'UNFINISHED'); next(); });
+      .on('message', r => { console.log(name, r ? (r.time / C.PACE).toFixed(2) + 's rem ' + (r.rem / C.PACE).toFixed(2) + 's hits ' + r.hits + ' sliced ' + r.sliced + ' souls ' + r.souls + ' boards ' + r.boards + ' | margin ' + r.races : 'UNFINISHED'); next(); });
   };
   for (let k = 0; k < 3; k++) next();   // メモリの少ないパソコンでも落ちないよう、同時に走らせるのは3本まで
 }

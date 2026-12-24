@@ -11,7 +11,7 @@
     // フードと骸骨
     disc(COL.ink, x, y - 2, 8.5);
     disc(COL.bone, x + 1.5, y - 2, 5);
-    disc(isFrozen() ? COL.soul : COL.blood, x + 3.2, y - 2.5, 2);
+    disc(isFrozen() ? COL.soul : COL.tiers[G.tier], x + 3.2, y - 2.5, 2);
     // ミニ大鎌
     line(COL.boneShade, 2, [[x - 6, y + 7], [x + 9, y - 10]]);
     g.strokeStyle = isFrozen() ? COL.soul : COL.metal; g.lineWidth = 2.5;
@@ -68,12 +68,12 @@
   function digits(t, x, y, size, c) {
     g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText((t / C.PACE).toFixed(2), x, y);
   }
-  // 自己ベストとの差。残り時間が多ければ青緑の +、少なければ赤の −
+  // 自己ベストとの差。d は縮めた時間。速ければ青緑の −、遅ければ赤の + で出す（記録は時間なので、小さいほどよい）
   const gainCol = d => { const v = Math.round(d / C.PACE * 100); return v > 0 ? COL.soul : v < 0 ? '#FF5A70' : COL.bone; };
   function gain(d, x, y, size) {
     const v = Math.round(d / C.PACE * 100) / 100;
     g.fillStyle = gainCol(d); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`;
-    g.fillText((v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(2), x, y);
+    g.fillText((v > 0 ? '−' : v < 0 ? '+' : '±') + Math.abs(v).toFixed(2), x, y);
   }
 
   Object.assign(RUN, { gain, gainCol, eye, trash, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
