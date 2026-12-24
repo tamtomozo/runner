@@ -28,7 +28,7 @@ window.STAGE3D = {
   const kits = {}, rigs = {}, time = { value: 0 };
   const reap = { t: { value: 0 }, rim: { value: new T.Color() }, ice: { value: 0 } };   // 死神の材質が共有する値
   const portalC = { value: new T.Color() }, mistC = { value: new T.Color() };
-  const heroRim = { value: new T.Color() }, ghostC = { value: new T.Color() };
+  const heroRim = { value: new T.Color() }, heroLens = { value: new T.Color() }, heroScale = { value: new T.Vector3(1, 1, 1) }, ghostC = { value: new T.Color() };
   V.winA = NaN; V.winB = NaN;
   const C3 = h => new T.Color(h);
   const SOUL = C3('#5EF2E8'), BLOOD = C3('#E0243C'), PAD = C3('#C77BFF'), GOLD = C3('#FFD15C'), LENS = C3('#8BE8FF');
@@ -62,7 +62,7 @@ window.STAGE3D = {
   const flat = (name, x, z, y, w, d, c) => put(name, at(x, z, y).multiply(M2.makeRotationX(-Math.PI / 2)).multiply(M3.makeScale(w, d, 1)), c);
 
   Object.assign(S3, {
-    time, reap, mistC, portalC, heroRim, ghostC, layerOf, kits, rigs, C3, clear, flush, put, M2, col, at, pushed, rnd, HORIZON, LAYERS,
+    time, reap, mistC, portalC, heroRim, heroLens, heroScale, ghostC, layerOf, kits, rigs, C3, clear, flush, put, M2, col, at, pushed, rnd, HORIZON, LAYERS,
     M, SOUL, BLOOD, PAD, M3, disc, tint, pulse, LENS, GOLD, flat,
   });
 })(window.STAGE3D);

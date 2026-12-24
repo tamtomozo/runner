@@ -5,11 +5,11 @@
   const G = RUN.G, { COL, F, clamp, lerp, calm, g, disc, poly, line, rr, bodyPose } = RUN;
 
   // 焦りの汗マーク（かっこ悪い主人公用）
-  function sweat(x, y, s0) {
+  function sweat(x, y, s0, plain) {   // plain: 黒いふちなし（3D版）
     g.save(); g.translate(x, y); g.scale(s0 || 1, s0 || 1);
     g.fillStyle = '#7CE8FF'; g.strokeStyle = COL.ink; g.lineWidth = 1.6;
     g.beginPath(); g.moveTo(0, -7); g.quadraticCurveTo(5, 1, 0, 5); g.quadraticCurveTo(-5, 1, 0, -7); g.closePath();
-    g.fill(); g.stroke();
+    g.fill(); if (!plain) g.stroke();
     disc(COL.white, -1, 1, 1.3);
     g.restore();
   }

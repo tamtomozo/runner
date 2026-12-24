@@ -2,7 +2,7 @@
 (function (S3) {
   'use strict';
   const T = window.THREE;
-  const { time, reap, mistC, portalC, heroRim, ghostC, layerOf } = S3;
+  const { time, reap, mistC, portalC, heroRim, heroLens, heroScale, ghostC, layerOf } = S3;
 
   // ---- 材質 ----
   // マントのはためき。鎌の先端が x = 0 なので、体（x = -1.1）より後ろほど大きく波打つ
@@ -93,36 +93,45 @@
     return m;
   }
   // 主人公とゴーストの体。部品を1つのメッシュにまとめてあり、頂点の bone が何番の行列（bones）で動くかを表す
-  const BONES = 17, SKIN = 14;   // 行列の数。SKIN 番以降（口）は、ふちと影を付けない
+  const BONES = 18;   // 行列の数
   const boneHead = `attribute float bone; uniform mat4 bones[${BONES}];`;
   const boned = (bones, vertex, rest) => new T.ShaderMaterial({
     fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }', ...rest, uniforms: { bones, ...rest.uniforms },
     vertexShader: `${boneHead} ${vertex.replace('POSE', 'viewMatrix * modelMatrix * bones[int(bone + 0.5)]')}`,
   });
-  // 主人公。暗い場所でも埋もれないように、影の側も自分の色を少し残す。帯電中は輪郭が光る
-  function heroMat(bones) {
-    const m = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    m.onBeforeCompile = s => {
-      s.uniforms.rim = heroRim;
-      if (bones) {
-        s.uniforms.bones = bones;
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + boneHead)
-          .replace('#include <begin_vertex>', 'vec3 transformed = (bones[int(bone + 0.5)] * vec4(position, 1.0)).xyz;');
-      }
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rim;')
-        .replace('#include <opaque_fragment>', `
-          outgoingLight = outgoingLight * 0.42 + diffuseColor.rgb * 0.74 + rim * pow(1.0 - abs(normal.z), 2.0);
-          #include <opaque_fragment>`);
-    };
-    m.customProgramCacheKey = () => 'hero' + !!bones;
-    return m;
-  }
-  // 2D版と同じ黒いふち。ひと回り大きい形の裏側だけを黒く描く
-  const inkMat = bones => boned(bones, `attribute vec3 puff; void main() { gl_Position = bone > ${SKIN - 0.5} ? vec4(2.0) : projectionMatrix * POSE * vec4(position + puff * 1.5, 1.0); }`, {
-    side: T.BackSide,
-    fragmentShader: 'void main() { gl_FragColor = vec4(0.035, 0.027, 0.063, 1.0); }',
+  // 主人公の陰影。明るさの調整はここ。向きは x = 進む向き、y = 上、z = 手前
+  const HERO_LIGHT = `
+    const vec3 KEY = vec3(0.70, 0.61, 0.37), KEY_C = vec3(1.42, 1.28, 1.06);        // 主な光（右の上、少し手前）
+    const vec3 MOON = vec3(0.45, 0.62, -0.64), MOON_C = vec3(0.62, 0.74, 1.15);     // 月の逆光（右奥の上）。輪郭を床から浮かせる
+    const vec3 SKY_C = vec3(0.25, 0.25, 0.44), GROUND_C = vec3(0.11, 0.07, 0.14);   // 影の側に回り込む光: 空と床
+    const vec3 EYE = vec3(0.14, 0.41, 0.90);                                        // 見ている側`;
+  // bones なしは首のタオル用（法線と位置をそのまま使う）。帯電中は rim で輪郭が光る。色の4つ目はツヤで、1 はゴーグルのレンズ
+  const heroMat = bones => new T.ShaderMaterial({
+    vertexColors: true, side: bones ? T.FrontSide : T.DoubleSide,
+    uniforms: { rim: heroRim, lens: heroLens, scale: heroScale, ...(bones ? { bones } : {}) },
+    vertexShader: `
+      ${bones ? boneHead : ''} uniform vec3 scale; varying vec3 vN; varying vec4 vC;
+      void main() {
+        vC = color;
+        ${bones ? 'mat4 b = bones[int(bone + 0.5)]; vN = mat3(b) * normal / scale; vec4 p = b * vec4(position, 1.0);' : 'vN = normal; vec4 p = vec4(position, 1.0);'}
+        gl_Position = projectionMatrix * viewMatrix * p;
+      }`,
+    fragmentShader: `
+      varying vec3 vN; varying vec4 vC; uniform vec3 rim, lens; ${HERO_LIGHT}
+      void main() {
+        vec3 n = normalize(vN); ${bones ? '' : 'if (dot(n, EYE) < 0.0) n = -n;'}
+        float gloss = vC.a, glass = step(0.97, gloss), edge = pow(1.0 - max(dot(n, EYE), 0.0), 2.4);
+        vec3 base = mix(vC.rgb, lens * 0.7, glass);
+        vec3 wrap = vec3(0.24, 0.13, 0.10);   // 明暗の境目に赤みを残し、肌を柔らかく見せる
+        vec3 lit = clamp((dot(n, KEY) + wrap) / (1.0 + wrap), 0.0, 1.0);
+        vec3 c = base * (mix(GROUND_C, SKY_C, n.y * 0.5 + 0.5) + KEY_C * lit + glass * 0.35);
+        float shine = pow(max(dot(n, normalize(KEY + EYE)), 0.0), mix(10.0, 75.0, gloss));
+        c += KEY_C * shine * gloss * gloss * 1.5 + SKY_C * edge * gloss * 0.8;
+        c += MOON_C * edge * smoothstep(-0.25, 0.6, dot(n, MOON)) * 0.75 + rim * edge;
+        gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
+      }`,
   });
-  const heroShadowMat = bones => boned(bones, `void main() { gl_Position = bone > ${SKIN - 0.5} ? vec4(2.0) : projectionMatrix * POSE * vec4(position, 1.0); }`, {});
+  const heroShadowMat = bones => boned(bones, 'void main() { gl_Position = projectionMatrix * POSE * vec4(position, 1.0); }', {});
   // ゴースト。先に奥行きだけを描き、手前の面だけを半透明で重ねる（手足が透けて濁らない）
   // bones を渡すと体用、渡さないと骨ボード用
   const GHOST = 'varying vec3 vP; void main() { vec4 v = POSE * vec4(position, 1.0); vP = v.xyz; gl_Position = projectionMatrix * v; }';
@@ -158,5 +167,5 @@
     return new T.MeshLambertMaterial({ vertexColors: true });
   }
 
-  Object.assign(S3, { BONES, inkMat, heroShadowMat, ghostMat, matFor, heroMat, soft });
+  Object.assign(S3, { BONES, heroShadowMat, ghostMat, matFor, heroMat, soft });
 })(window.STAGE3D);

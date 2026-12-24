@@ -4,7 +4,7 @@
   const T = window.THREE;
   const { cell } = SIM;
   const V = S3.V, {
-    rigs, SOUL, BLOOD, LENS, put, C3, heroRim, ghostC, PAD, GOLD, M2, M3, col, at, pushed, disc, tint, pulse, flat, heroMat, broken,
+    rigs, SOUL, BLOOD, LENS, heroLens, heroScale, put, C3, heroRim, ghostC, PAD, GOLD, M2, M3, col, at, pushed, disc, tint, pulse, flat, heroMat, broken,
     boardAt,
   } = S3;
 
@@ -87,41 +87,41 @@
       if (w > 0.4) add('Bicep', ...on(a.from, a.r1, Tr(0.6, -7.4, -a.side * (1.2 + q.flexF * 1.9)), Sc(w * 0.95, w * 1.15, w)));
     }
     for (const l of legs) { add('LegU', ...on(l.from, l.r1)); add('LegL', ...on(l.mid, l.r2)); add('Foot', ...on(l.ankle, l.foot)); }
-    if (kind === 'Ghost') { add('Lens', ...head); return null; }
+    add('Lens', ...head);
+    if (kind === 'Ghost') return null;
 
-    put('HeroLens', mul(root, ...head), b.swing > 0 ? BLOOD : b.reap > 0 ? SOUL : LENS);
+    heroLens.value.copy(b.swing > 0 ? BLOOD : b.reap > 0 ? SOUL : LENS);
     add(pose === 'win' || pose === 'skate' ? 'MouthC' : /glide|air|stun|fall/.test(pose) || b.shout ? 'MouthB' : 'MouthA', ...head);
     // 画面上の位置 (px)
     const screen = v => { v.applyMatrix4(root); return [(v.x - o.cam) * V.P.S - v.z * V.P.SH, V.fy + o.oy + v.z * V.P.D - v.y * V.P.VY, v.z]; };
     return { neck: screen(neck.clone().add(V3(-4, -1, 0))), head: screen(V3(2, 14, 0).applyMatrix4(mul(...head))) };
   }
 
-  // 首のタオル。js/draw2d/hero.js の towel() が決めた画面上の折れ線を、ねじれた布の帯にする（黒いふちつき）
-  const TOWEL = [[-1.4, 0], [1.4, 0], [-1, 1], [-0.28, 1], [-0.28, 2], [0.28, 2], [0.28, 1], [1, 1]], TN = 9;   // [幅の位置, 色]
+  // 首のタオル。js/draw2d/hero.js の towel() が決めた画面上の折れ線を、ねじれた布の帯にする
+  const TOWEL = [[-1, 0], [-0.28, 0], [-0.28, 1], [0.28, 1], [0.28, 0], [1, 0]], TN = 9;   // [幅の位置, 色]
   let towelMesh = null;
   function makeTowel() {
-    const m = TOWEL.length, geo = new T.BufferGeometry(), c = new Float32Array(TN * m * 3), idx = [];
-    const cols = [C3('#090710'), C3('#F4EDE1'), C3('#4A90D9')];
-    for (let i = 0; i < TN; i++) TOWEL.forEach(([, k], j) => cols[k].toArray(c, (i * m + j) * 3));
+    const m = TOWEL.length, geo = new T.BufferGeometry(), c = new Float32Array(TN * m * 4).fill(0.05), idx = [];
+    const cols = [C3('#F4EDE1'), C3('#4A90D9')];
+    for (let i = 0; i < TN; i++) TOWEL.forEach(([, k], j) => cols[k].toArray(c, (i * m + j) * 4));
     for (let i = 0; i < TN - 1; i++) for (let j = 0; j < m; j += 2) { const a = i * m + j; idx.push(a, a + 1, a + m, a + 1, a + m + 1, a + m); }
-    geo.setAttribute('position', new T.BufferAttribute(new Float32Array(TN * m * 3), 3).setUsage(T.DynamicDrawUsage));
-    geo.setAttribute('color', new T.BufferAttribute(c, 3)); geo.setIndex(idx);
-    const mat = heroMat(); mat.side = T.DoubleSide;
-    towelMesh = new T.Mesh(geo, mat); towelMesh.matrixAutoUpdate = false; towelMesh.frustumCulled = false; towelMesh.castShadow = true; V.scene.add(towelMesh);
+    for (const n of ['position', 'normal']) geo.setAttribute(n, new T.BufferAttribute(new Float32Array(TN * m * 3), 3).setUsage(T.DynamicDrawUsage));
+    geo.setAttribute('color', new T.BufferAttribute(c, 4)); geo.setIndex(idx);
+    heroScale.value.set(1 / V.P.S, 1 / V.P.VY, HDEEP / V.P.D);   // 体をつぶす比率。陰影はつぶす前の形で計算する
+    towelMesh = new T.Mesh(geo, heroMat()); towelMesh.matrixAutoUpdate = false; towelMesh.frustumCulled = false; towelMesh.castShadow = true; V.scene.add(towelMesh);
   }
   function layTowel(o, pts, z, t) {
-    const p = towelMesh.geometry.attributes.position, m = TOWEL.length;
+    const { position: p, normal: nor } = towelMesh.geometry.attributes, m = TOWEL.length;
     for (let i = 0; i < TN; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(TN - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, tw = 0.75 * Math.sin(t * 7 - i * 0.8), end = i === TN - 1 ? 2 : i ? 0 : -2;
-      TOWEL.forEach(([w, k], j) => {
-        const h = w * 5.2 * Math.cos(tw), ex = k ? 0 : end * (b[0] - a[0]) / l, ey = k ? 0 : end * (b[1] - a[1]) / l;
-        const px = pts[i][0] + nx * h + ex, py = pts[i][1] + ny * h + ey, d = (k ? 0 : 0.05) - w * Math.sin(tw) * 0.05;   // 奥へずらす量
+      const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, tw = 0.75 * Math.sin(t * 7 - i * 0.8), c = Math.cos(tw), s = Math.sin(tw);
+      TOWEL.forEach(([w], j) => {
+        const h = w * 5.2 * c, px = pts[i][0] + nx * h, py = pts[i][1] + ny * h, d = -w * s * 0.05;   // 奥へずらす量
         const wz = z - d, x = (px + wz * V.P.SH) / V.P.S + o.cam, y = (V.fy + o.oy + wz * V.P.D - py) / V.P.VY;
-        p.setXYZ(i * m + j, x, y, wz);
+        p.setXYZ(i * m + j, x, y, wz); nor.setXYZ(i * m + j, -nx * s, ny * s, c);
       });
     }
-    p.needsUpdate = true;
+    p.needsUpdate = nor.needsUpdate = true;
   }
   function layHeroes(o, t) {
     used = 0;

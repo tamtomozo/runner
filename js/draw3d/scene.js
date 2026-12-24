@@ -31,7 +31,7 @@
       g.globalAlpha = 0.9; g.strokeStyle = COL.soul; g.lineWidth = 3.5 * F; g.lineCap = 'round';
       g.beginPath(); g.arc(at.neck[0], at.neck[1] + 4 * F, 40 * F, Math.PI * 0.65, Math.PI * 0.65 + Math.PI * 0.7 * clamp(G.s.glideT / C.GLIDE_MAX, 0, 1)); g.stroke(); g.globalAlpha = 1;
     }
-    if (h.shout || pose === 'glide' || (pose === 'win' && flex > 0.55)) sweat(at.head[0] - 20 * F, at.head[1] - 8 * F + (calm.matches ? 0 : Math.sin(G.clock * 16) * 2), 0.95 * F);
+    if (h.shout || pose === 'glide' || (pose === 'win' && flex > 0.55)) sweat(at.head[0] - 20 * F, at.head[1] - 8 * F + (calm.matches ? 0 : Math.sin(G.clock * 16) * 2), 0.95 * F, true);
   }
 
   Object.assign(RUN, { scene3d, heroMarks });

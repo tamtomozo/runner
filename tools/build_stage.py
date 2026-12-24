@@ -9,6 +9,7 @@
 import base64, math, os, random, tempfile
 import bpy, bmesh
 from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'models')
@@ -28,7 +29,8 @@ def lin(h):
 class Part:
     """面ごとに色と材質を持つメッシュ"""
 
-    def __init__(self):
+    def __init__(self, gloss=None):
+        self.gloss = gloss   # 色 → ツヤ（0〜1）の表。頂点色の4つ目に入れる。主人公だけが使う
         self.bm = bmesh.new()
         self.col = self.bm.loops.layers.float_color.new('Color')
 
@@ -39,7 +41,7 @@ class Part:
         for l in f.loops:
             q = k * (shade(l.vert.co) if shade else 1)
             c = flat or color(l.vert.co)
-            l[self.col] = (c[0] * q, c[1] * q, c[2] * q, 1)
+            l[self.col] = (c[0] * q, c[1] * q, c[2] * q, self.shine(color))
         return f
 
     def slab(self, x0, x1, y0, y1, z0, z1, color, mat='stone', ch=0.02, k=1.0, shade=None, bottom=False):
@@ -77,10 +79,14 @@ class Part:
         for f in set(self.bm.faces) - old:
             f.material_index = MATS.index(mat)
             for l in f.loops:
-                l[self.col] = (c[0] * k, c[1] * k, c[2] * k, 1)
+                l[self.col] = (c[0] * k, c[1] * k, c[2] * k, self.shine(color))
+
+    def shine(self, color):
+        return 1 if self.gloss is None else self.gloss.get(color, 0)
 
     def copy(self):
         p = Part.__new__(Part)
+        p.gloss = self.gloss
         p.bm = self.bm.copy()
         p.col = p.bm.loops.layers.float_color['Color']
         return p
@@ -764,37 +770,63 @@ JERSEY, SHORTS, SKIN, SHOE = '#3CA36B', '#2A3759', '#F6DCC4', '#EA2B3F'
 HELMET, HELMET_D, PADC, STRAP, TOWEL = '#F5CD42', '#B98C14', '#FF7838', '#1B2030', '#4A90D9'
 
 
+# ツヤ。0 = 布、1 に近いほど硬く光る
+GLOSS = {JERSEY: 0.08, SHORTS: 0.1, SKIN: 0.28, SHOE: 0.6, HELMET: 0.85, HELMET_D: 0.6, PADC: 0.65, STRAP: 0.3, WHITE: 0.05, '#0B0912': 0.7}
+
+
+def finish_hero(p, name):
+    """面を滑らかにつなぎ、ほかの面に囲まれた所（つばの下、首まわりなど）を暗くする"""
+    bmesh.ops.remove_doubles(p.bm, verts=p.bm.verts, dist=1e-3)
+    bmesh.ops.triangulate(p.bm, faces=p.bm.faces)
+    p.bm.normal_update()
+    if name in ('HeroBicep', 'HeroLens'):
+        return
+    tree, reach, memo = BVHTree.FromBMesh(p.bm), 9.0, {}
+    dirs = [Vector((math.sqrt(1 - z * z) * math.cos(i * 2.39996), math.sqrt(1 - z * z) * math.sin(i * 2.39996), z)) for i in range(64) for z in [1 - (i + 0.5) / 32]]
+    for f in p.bm.faces:
+        for l in f.loops:
+            key = (l.vert.index, tuple(round(v, 1) for v in f.normal))
+            if key not in memo:
+                n = f.normal
+                near = [d for d in dirs if d.dot(n) > 0.15]
+                o = l.vert.co.lerp(f.calc_center_median(), 0.06) + n * 0.12
+                hit = sum(d.dot(n) * (1 - q[3] / reach) for d in near for q in [tree.ray_cast(o, d, reach)] if q[0])
+                memo[key] = 1 - 0.75 * min(1, 1.5 * hit / sum(d.dot(n) for d in near))
+            c = l[p.col]
+            l[p.col] = (c[0] * memo[key], c[1] * memo[key], c[2] * memo[key], c[3])
+
+
 def hero_torso():
-    p = Part()
+    p = Part(GLOSS)
     def wob(q, j, i):
         belly = 1.9 * math.exp(-((q.z - 9) / 5) ** 2) if q.x > 0 else 0
         return Vector((q.x + belly * q.x / 9, q.y * 1.12, q.z))
-    lathe(p, [(0, -5), (6.4, -4.6), (8, -1), (8.4, 3.2)], 12, SHORTS, wob=wob)
-    lathe(p, [(8.4, 3.2), (8.9, 3.4), (8.9, 4.8), (8.4, 5)], 12, WHITE, wob=wob)
-    lathe(p, [(8.4, 5), (9.4, 9), (8.9, 15), (8.5, 20), (6.6, 23.4), (3.4, 25.4), (0, 25.6)], 12, JERSEY, wob=wob)
+    lathe(p, [(0, -5), (6.4, -4.6), (8, -1), (8.4, 3.2)], 22, SHORTS, wob=wob)
+    lathe(p, [(8.4, 3.2), (8.9, 3.4), (8.9, 4.8), (8.4, 5)], 22, WHITE, wob=wob)
+    lathe(p, [(8.4, 5), (9.4, 9), (8.9, 15), (8.5, 20), (6.6, 23.4), (3.4, 25.4), (0, 25.6)], 22, JERSEY, wob=wob)
     for sg in (1, -1):
         for x in (-2.2, 1.4):
-            tube(p, [(x, sg * 9.5, 5), (x, sg * 10.6, 9), (x, sg * 10.0, 15), (x, sg * 9.5, 20)], [0.85] * 4, 4, WHITE)
+            tube(p, [(x, sg * 9.5, 5), (x, sg * 10.6, 9), (x, sg * 10.0, 15), (x, sg * 9.5, 20)], [0.85] * 4, 6, WHITE)
     # 首に巻いた汗拭きタオル
-    loop = [(6.2 * math.cos(a), 6.4 * math.sin(a), 22.9 + 0.8 * math.sin(a * 2)) for a in (i * math.tau / 10 for i in range(11))]
-    tube(p, loop, [2.3] * 11, 6, WHITE)
-    tube(p, [(x * 1.36, y * 1.36, z + 0.4) for x, y, z in loop], [0.7] * 11, 4, TOWEL)
-    p.ball(5.4, -4.6, 21.4, 2.6, WHITE)
+    loop = [(6.2 * math.cos(a), 6.4 * math.sin(a), 22.9 + 0.8 * math.sin(a * 2)) for a in (i * math.tau / 20 for i in range(21))]
+    tube(p, loop, [2.3] * 21, 10, WHITE)
+    tube(p, [(x * 1.36, y * 1.36, z + 0.4) for x, y, z in loop], [0.7] * 21, 6, TOWEL)
+    p.ball(5.4, -4.6, 21.4, 2.6, WHITE, sub=2)
     return p
 
 
 def hero_head():
-    p = Part()
+    p = Part({**GLOSS, WHITE: 0.75})
     ink = '#0B0912'
-    tube(p, [(0, 0, -2), (1, 0, 6)], [3.6, 3.6], 7, SKIN)
-    p.ball(2, 0, 12, 9.4, SKIN, sub=2)
-    p.ball(11.4, 0, 7.6, 1.7, SKIN, k=0.95)
+    tube(p, [(0, 0, -2), (1, 0, 6)], [3.6, 3.6], 14, SKIN)
+    p.ball(2, 0, 12, 9.4, SKIN, sub=3)
+    p.ball(11.4, 0, 7.6, 1.7, SKIN, k=0.95, sub=2)
     # 大きすぎる安全ヘルメット
     mark = len(p.bm.verts)
-    lathe(p, [(8, 13.4), (13.3, 13.8)], 14, HELMET_D)
-    lathe(p, [(13.3, 13.8), (13.9, 14.2), (13.9, 15.6), (13.5, 16)], 14, HELMET_D)
-    lathe(p, [(13.5, 16), (12.9, 19.5), (10.9, 23.6), (7.2, 26.8), (3.4, 28.2), (0, 28.6)], 14, HELMET)
-    n = 7
+    lathe(p, [(8, 13.4), (13.3, 13.8)], 26, HELMET_D)
+    lathe(p, [(13.3, 13.8), (13.9, 14.2), (13.9, 15.6), (13.5, 16)], 26, HELMET_D)
+    lathe(p, [(13.5, 16), (12.9, 19.5), (10.9, 23.6), (7.2, 26.8), (3.4, 28.2), (0, 28.6)], 26, HELMET)
+    n = 14
     arc = [(-1.05 + 2.1 * i / n) for i in range(n + 1)]
     q = lambda r, a, z: (r * math.cos(a), r * math.sin(a), z)
     for a, b in zip(arc, arc[1:]):
@@ -803,27 +835,27 @@ def hero_head():
         p.face([q(13, b, 14.6), q(rb, b, 13.9), q(ra, a, 13.9), q(13, a, 14.6)], HELMET_D)
         p.face([q(ra, a, 13.9), q(rb, b, 13.9), q(rb, b, 15), q(ra, a, 15)], HELMET_D, k=1.2)
     crown = [(13.6 * math.cos(a), 0, 15.6 + 13.1 * math.sin(a)) for a in (0.28 + i * (math.pi - 0.56) / 9 for i in range(10))]
-    tube(p, crown, [1.5] * 10, 5, WHITE)
+    tube(p, crown, [1.5] * 10, 8, WHITE)
     for sg in (1, -1):
         for x in (-5.5, 3.5):
-            p.ball(x, sg * 7.6, 23.2, 2.3, HELMET_D, scale=(1.35, 0.8, 0.8))
+            p.ball(x, sg * 7.6, 23.2, 2.3, HELMET_D, scale=(1.35, 0.8, 0.8), sub=2)
     since(p, mark, Matrix.Translation((0.6, 0, 1.6)) @ Matrix.Rotation(-0.12, 4, 'Y'))   # 少しあみだにかぶる
     # ごついゴーグル
     mark = len(p.bm.verts)
-    lathe(p, [(9.3, 9.2), (10.2, 9.6), (10.2, 13), (9.3, 13.4)], 14, ink)
+    lathe(p, [(9.3, 9.2), (10.2, 9.6), (10.2, 13), (9.3, 13.4)], 26, ink)
     since(p, mark, Matrix.Translation((2, 0, 0)))
     mark = len(p.bm.verts)
     p.slab(-3.4, 3.4, -8.6, 8.6, 0, 3.6, ink, ch=1.1)
     p.slab(-2.7, 2.7, -7.7, 7.7, 3.0, 4.3, WHITE, ch=0.7)
     since(p, mark, Matrix(((0, 0, 1, 9.4), (0, 1, 0, 0), (-1, 0, 0, 11.2), (0, 0, 0, 1))))   # 上向きに作って前へ倒す
     for sg in (1, -1):
-        p.ball(14.7, sg * 3.6, 10.9, 1.25, ink, scale=(0.5, 1, 1.15))
+        p.ball(14.7, sg * 3.6, 10.9, 1.25, ink, scale=(0.5, 1, 1.15), sub=2)
         tube(p, [(1.5, sg * 9.6, 13), (4.5, sg * 6.4, 5), (6, 0, 2.6)], [0.95] * 3, 4, ink)
     return p
 
 
 def hero_lens():
-    p = Part()
+    p = Part({WHITE: 1})   # ツヤ 1 はレンズの印。色はゲーム側
     for sg in (1, -1):
         y0, y1 = sorted((sg * 0.5, sg * 6.8))
         p.slab(-2.0, 2.0, y0, y1, 0, 0.9, WHITE, 'glow', ch=0.7)
@@ -832,9 +864,9 @@ def hero_lens():
 
 
 def hero_mouth(kind):
-    p, ink, red = Part(), '#0B0912', '#D8283C'
+    p, ink, red = Part({'#0B0912': 0.3, '#D8283C': 0.4}), '#0B0912', '#D8283C'
     if kind == 0:
-        p.ball(9.4, 0, 5.2, 2.4, ink, scale=(0.45, 1, 0.34))
+        p.ball(9.4, 0, 5.2, 2.4, ink, scale=(0.45, 1, 0.34), sub=2)
     elif kind == 1:
         p.ball(9.0, 0, 4.9, 2.6, ink, scale=(0.5, 0.95, 1.05), sub=2)
         p.ball(9.7, 0, 4.3, 1.7, red, scale=(0.5, 0.95, 0.9), sub=2)
@@ -846,52 +878,52 @@ def hero_mouth(kind):
 
 
 def hero_arm_up():
-    p = Part()
-    lathe(p, [(3.4, -13), (3.6, -7)], 8, SKIN)
-    lathe(p, [(3.4, -7.8), (5.3, -7.8), (5.3, -6.6), (5.2, -6.6)], 8, WHITE)
-    lathe(p, [(5.2, -6.6), (4.9, -1), (3.8, 2.6), (0, 4.2)], 8, JERSEY)
+    p = Part(GLOSS)
+    lathe(p, [(3.4, -13), (3.6, -7)], 16, SKIN)
+    lathe(p, [(3.4, -7.8), (5.3, -7.8), (5.3, -6.6), (5.2, -6.6)], 16, WHITE)
+    lathe(p, [(5.2, -6.6), (4.9, -1), (3.8, 2.6), (0, 4.2)], 16, JERSEY)
     return p
 
 
 def hero_bicep():
-    p = Part()
-    p.ball(0, 0, 0, 1, SKIN, sub=2)
+    p = Part(GLOSS)
+    p.ball(0, 0, 0, 1, SKIN, sub=3)
     return p
 
 
 def hero_arm_low():
-    p = Part()
-    p.ball(0, 0, 0, 3.5, SKIN)
-    lathe(p, [(0, -11.6), (2.5, -11.4), (3.2, -2)], 8, SKIN)
-    lathe(p, [(3.4, -2), (4.2, -1.6), (4.2, 1.6), (3.4, 2)], 8, STRAP)
+    p = Part(GLOSS)
+    p.ball(0, 0, 0, 3.5, SKIN, sub=2)
+    lathe(p, [(0, -11.6), (2.5, -11.4), (3.2, -2)], 16, SKIN)
+    lathe(p, [(3.4, -2), (4.2, -1.6), (4.2, 1.6), (3.4, 2)], 16, STRAP)
     p.ball(-1.9, 0, 0, 4.8, PADC, scale=(0.72, 1, 1.1), sub=2)
     p.ball(0, 0, -13, 3.8, SKIN, sub=2)
-    p.ball(2.8, -1.4, -11.8, 1.6, SKIN)
+    p.ball(2.8, -1.4, -11.8, 1.6, SKIN, sub=2)
     return p
 
 
 def hero_leg_up():
-    p = Part()
-    lathe(p, [(4.3, -16), (4.5, -9)], 8, SKIN)
-    lathe(p, [(4.5, -10.2), (7, -10.2), (7, -9.2), (6.9, -9.2)], 9, WHITE)
-    lathe(p, [(6.9, -9.2), (6.6, -4), (5.4, 1), (0, 4)], 9, SHORTS)
+    p = Part(GLOSS)
+    lathe(p, [(4.3, -16), (4.5, -9)], 16, SKIN)
+    lathe(p, [(4.5, -10.2), (7, -10.2), (7, -9.2), (6.9, -9.2)], 18, WHITE)
+    lathe(p, [(6.9, -9.2), (6.6, -4), (5.4, 1), (0, 4)], 18, SHORTS)
     return p
 
 
 def hero_leg_low():
-    p = Part()
-    p.ball(0, 0, 0, 4.4, SKIN)
-    lathe(p, [(0, -17.4), (3.4, -17.2), (3.6, -12), (4.4, -5), (4.6, -2.6), (3.8, -2.4)], 9, WHITE)
+    p = Part(GLOSS)
+    p.ball(0, 0, 0, 4.4, SKIN, sub=2)
+    lathe(p, [(0, -17.4), (3.4, -17.2), (3.6, -12), (4.4, -5), (4.6, -2.6), (3.8, -2.4)], 18, WHITE)
     for z in (-5.4, -7.8):
-        lathe(p, [(4.2, z - 0.6), (4.75, z - 0.5), (4.75, z + 0.5), (4.2, z + 0.6)], 9, SHOE)
-    lathe(p, [(4.4, -1.9), (5.2, -1.5), (5.2, 1.5), (4.4, 1.9)], 9, STRAP)
+        lathe(p, [(4.2, z - 0.6), (4.75, z - 0.5), (4.75, z + 0.5), (4.2, z + 0.6)], 18, SHOE)
+    lathe(p, [(4.4, -1.9), (5.2, -1.5), (5.2, 1.5), (4.4, 1.9)], 18, STRAP)
     p.ball(2.3, 0, 0.3, 6.0, PADC, scale=(0.74, 1, 1.08), sub=2)
-    p.ball(6.0, -1.8, 2.2, 1.5, WHITE)
+    p.ball(6.0, -1.8, 2.2, 1.5, WHITE, sub=2)
     return p
 
 
 def hero_foot():
-    p = Part()
+    p = Part(GLOSS)
     p.slab(-5.2, 9.6, -3.9, 3.9, -3.6, -1.9, WHITE, ch=0.5, bottom=True)
     p.slab(-4.7, 5.5, -3.5, 3.5, -1.9, 2.4, SHOE, ch=1.4)
     p.ball(5.4, 0, -1.6, 3.8, SHOE, scale=(1.05, 0.92, 0.85), sub=2)
@@ -966,8 +998,14 @@ def build():
     report = []
     for i, (name, p) in enumerate(parts.items()):
         me = bpy.data.meshes.new(name)
+        hero = name.startswith('Hero')
+        if hero:
+            finish_hero(p, name)
         bmesh.ops.triangulate(p.bm, faces=p.bm.faces)
         p.bm.to_mesh(me)
+        if hero:
+            me.shade_smooth()
+            me.set_sharp_from_angle(angle=math.radians(50))   # これより急な角だけ、くっきり残す
         p.bm.free()
         for m in mats:
             me.materials.append(m)

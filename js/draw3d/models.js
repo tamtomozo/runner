@@ -2,21 +2,11 @@
 (function (S3) {
   'use strict';
   const T = window.THREE;
-  const V = S3.V, { layerOf, kits, rigs, C3, BONES, heroMat, heroShadowMat, inkMat, ghostMat, matFor } = S3;
-
-  // 同じ場所にある点の法線を平均して、ふちが割れないようにふくらむ向きを作る
-  function addPuff(geo) {
-    const p = geo.attributes.position, n = geo.attributes.normal, sum = new Map(), out = new Float32Array(p.count * 3);
-    const key = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 50)).join();
-    for (let i = 0; i < p.count; i++) { const k = key(i), v = sum.get(k) || sum.set(k, new T.Vector3()).get(k); v.x += n.getX(i); v.y += n.getY(i); v.z += n.getZ(i); }
-    sum.forEach(v => v.normalize());
-    for (let i = 0; i < p.count; i++) sum.get(key(i)).toArray(out, i * 3);
-    geo.setAttribute('puff', new T.BufferAttribute(out, 3));
-  }
+  const V = S3.V, { layerOf, kits, rigs, C3, BONES, heroMat, heroShadowMat, ghostMat, matFor } = S3;
 
   // ---- 同じ部品をまとめて描く入れ物 ----
-  const TINTED = /^(Floor|Ring|Spark|LanternFire|Reaper|Halo|Shade|Beam|HeroLens)/, CAST = /^(Hurdle|Board)/, NOSHADE = /^(Pit|Reaper|Gate|Lantern|Verge|Fence)/;
-  const capOf = n => /^(Reaper|Gate|Board|Hero|Ghost|Rays)/.test(n) ? 4 : layerOf[n] ? 24 : 256;
+  const TINTED = /^(Floor|Ring|Spark|LanternFire|Reaper|Halo|Shade|Beam)/, CAST = /^(Hurdle|Board)/, NOSHADE = /^(Pit|Reaper|Gate|Lantern|Verge|Fence)/;
+  const capOf = n => /^(Reaper|Gate|Board|Ghost|Rays)/.test(n) ? 4 : layerOf[n] ? 24 : 256;
   // 自動の行列計算と画面外の判定は止める（置き場所は instanceMatrix が持つ）
   function join(m, order) {
     m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order || 0;
@@ -34,16 +24,16 @@
 
   // ---- 主人公とゴーストの体。部品を1つのメッシュにまとめ、1回で描く ----
   const PAIRS = ['ArmU', 'Bicep', 'ArmL', 'LegU', 'LegL', 'Foot'], bodyGeo = {};   // 左右で2つずつ使う部品
-  const HERO = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'MouthA', 'MouthB', 'MouthC'], GHOST = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'Lens'];
+  const HERO = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'MouthA', 'MouthB', 'MouthC', 'Lens'], GHOST = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'Lens'];
   function mergeBody(parts) {
     const geo = new T.BufferGeometry(), src = parts.map(p => bodyGeo[p]), total = src.reduce((n, g) => n + g.attributes.position.count, 0), index = [];
-    const out = { position: new Float32Array(total * 3), puff: new Float32Array(total * 3), color: new Float32Array(total * 3), bone: new Float32Array(total) };
+    const out = { position: new Float32Array(total * 3), normal: new Float32Array(total * 3), color: new Float32Array(total * 4), bone: new Float32Array(total) };
     let at = 0;
     src.forEach((g, bone) => {
-      const { position: p, color: c, puff: f } = g.attributes;
+      const { position: p, color: c, normal: f } = g.attributes;
       for (let i = 0; i < p.count; i++) {
         const n = (at + i) * 3;
-        out.position.set([p.getX(i), p.getY(i), p.getZ(i)], n); out.color.set([c.getX(i), c.getY(i), c.getZ(i)], n); out.puff.set([f.getX(i), f.getY(i), f.getZ(i)], n);
+        out.position.set([p.getX(i), p.getY(i), p.getZ(i)], n); out.color.set([c.getX(i), c.getY(i), c.getZ(i), c.getW(i)], (at + i) * 4); out.normal.set([f.getX(i), f.getY(i), f.getZ(i)], n);
         out.bone[at + i] = bone;
       }
       for (let i = 0; i < g.index.count; i++) index.push(at + g.index.getX(i));
@@ -68,7 +58,7 @@
   }
   function addBodies() {
     let shadow;
-    addRig('Hero', HERO, b => { shadow = heroShadowMat(b); return [[heroMat(b)], [inkMat(b)]]; });
+    addRig('Hero', HERO, b => { shadow = heroShadowMat(b); return [[heroMat(b)]]; });
     const [body] = rigs.Hero.list; body.castShadow = true; body.customDepthMaterial = shadow;
     addRig('Ghost', GHOST, b => [[ghostMat(true, b), 5], [ghostMat(false, b), 6]]);
   }
@@ -77,7 +67,7 @@
     const name = node.name;
     node.traverse(o => {
       if (!o.isMesh) return;
-      if (name.startsWith('Hero')) { addPuff(o.geometry); bodyGeo[name.slice(4)] = o.geometry; if (name !== 'HeroLens') return; }
+      if (name.startsWith('Hero')) { bodyGeo[name.slice(4)] = o.geometry; return; }
       const kind = o.material.name.replace('runner_', ''), m = addMesh(name, o.geometry, matFor(name, kind), name === 'Ring' ? 3 : 0);
       m.castShadow = CAST.test(name);
       m.receiveShadow = kind === 'stone' && !NOSHADE.test(name) && !layerOf[name];
