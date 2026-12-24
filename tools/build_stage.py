@@ -1,9 +1,9 @@
-# 3D版の床・穴・障害物・小物・死神・遠景を Blender で組み立てて models/ に書き出す
+# 3D版の床・穴・障害物・小物・死神・遠景・主人公を Blender で組み立てて models/ に書き出す
 # 使い方: Blender のスクリプト画面か Blender MCP から
 #   exec(compile(open(r'...\tools\build_stage.py', encoding='utf-8').read(), r'...\tools\build_stage.py', 'exec'))
 # 出力: models/stage.js（ゲームが読む）、models/stage.blend（Blender で開いて見る用）
 #
-# 1マス = 1m。x = 進む向き、y = 奥、z = 上。原点はマスの中心の床面。
+# 1マス = 1m（主人公だけは px）。x = 進む向き、y = 奥、z = 上。原点はマスの中心の床面。
 # 材質は名前でゲーム側（stage3d.js）と対応する: stone = 光を受ける、glow = 自分で光る、liquid = 血の沼、
 # portal = 終点の門の中
 import base64, math, os, random, tempfile
@@ -758,6 +758,164 @@ def crypt():
     return p
 
 
+# ---- 主人公。単位は px（2D版の figure() と同じ寸法）。x = 前、-y = 見ている側、z = 上 ----
+# 関節ごとに別の部品にし、原点を付け根の関節に置く。腕と脚は下向きに作る。動きは stage3d.js が付ける
+JERSEY, SHORTS, SKIN, SHOE = '#3CA36B', '#2A3759', '#F6DCC4', '#EA2B3F'
+HELMET, HELMET_D, PADC, STRAP, TOWEL = '#F5CD42', '#B98C14', '#FF7838', '#1B2030', '#4A90D9'
+
+
+def hero_torso():
+    p = Part()
+    def wob(q, j, i):
+        belly = 1.9 * math.exp(-((q.z - 9) / 5) ** 2) if q.x > 0 else 0
+        return Vector((q.x + belly * q.x / 9, q.y * 1.12, q.z))
+    lathe(p, [(0, -5), (6.4, -4.6), (8, -1), (8.4, 3.2)], 12, SHORTS, wob=wob)
+    lathe(p, [(8.4, 3.2), (8.9, 3.4), (8.9, 4.8), (8.4, 5)], 12, WHITE, wob=wob)
+    lathe(p, [(8.4, 5), (9.4, 9), (8.9, 15), (8.5, 20), (6.6, 23.4), (3.4, 25.4), (0, 25.6)], 12, JERSEY, wob=wob)
+    for sg in (1, -1):
+        for x in (-2.2, 1.4):
+            tube(p, [(x, sg * 9.5, 5), (x, sg * 10.6, 9), (x, sg * 10.0, 15), (x, sg * 9.5, 20)], [0.85] * 4, 4, WHITE)
+    # 首に巻いた汗拭きタオル
+    loop = [(6.2 * math.cos(a), 6.4 * math.sin(a), 22.9 + 0.8 * math.sin(a * 2)) for a in (i * math.tau / 10 for i in range(11))]
+    tube(p, loop, [2.3] * 11, 6, WHITE)
+    tube(p, [(x * 1.36, y * 1.36, z + 0.4) for x, y, z in loop], [0.7] * 11, 4, TOWEL)
+    p.ball(5.4, -4.6, 21.4, 2.6, WHITE)
+    return p
+
+
+def hero_head():
+    p = Part()
+    ink = '#0B0912'
+    tube(p, [(0, 0, -2), (1, 0, 6)], [3.6, 3.6], 7, SKIN)
+    p.ball(2, 0, 12, 9.4, SKIN, sub=2)
+    p.ball(11.4, 0, 7.6, 1.7, SKIN, k=0.95)
+    # 大きすぎる安全ヘルメット
+    mark = len(p.bm.verts)
+    lathe(p, [(8, 13.4), (13.3, 13.8)], 14, HELMET_D)
+    lathe(p, [(13.3, 13.8), (13.9, 14.2), (13.9, 15.6), (13.5, 16)], 14, HELMET_D)
+    lathe(p, [(13.5, 16), (12.9, 19.5), (10.9, 23.6), (7.2, 26.8), (3.4, 28.2), (0, 28.6)], 14, HELMET)
+    n = 7
+    arc = [(-1.05 + 2.1 * i / n) for i in range(n + 1)]
+    q = lambda r, a, z: (r * math.cos(a), r * math.sin(a), z)
+    for a, b in zip(arc, arc[1:]):
+        ra, rb = 18.2 - 3.6 * a * a, 18.2 - 3.6 * b * b
+        p.face([q(13, a, 16.2), q(ra, a, 15), q(rb, b, 15), q(13, b, 16.2)], HELMET, k=1.05)
+        p.face([q(13, b, 14.6), q(rb, b, 13.9), q(ra, a, 13.9), q(13, a, 14.6)], HELMET_D)
+        p.face([q(ra, a, 13.9), q(rb, b, 13.9), q(rb, b, 15), q(ra, a, 15)], HELMET_D, k=1.2)
+    crown = [(13.6 * math.cos(a), 0, 15.6 + 13.1 * math.sin(a)) for a in (0.28 + i * (math.pi - 0.56) / 9 for i in range(10))]
+    tube(p, crown, [1.5] * 10, 5, WHITE)
+    for sg in (1, -1):
+        for x in (-5.5, 3.5):
+            p.ball(x, sg * 7.6, 23.2, 2.3, HELMET_D, scale=(1.35, 0.8, 0.8))
+    since(p, mark, Matrix.Translation((0.6, 0, 1.6)) @ Matrix.Rotation(-0.12, 4, 'Y'))   # 少しあみだにかぶる
+    # ごついゴーグル
+    mark = len(p.bm.verts)
+    lathe(p, [(9.3, 9.2), (10.2, 9.6), (10.2, 13), (9.3, 13.4)], 14, ink)
+    since(p, mark, Matrix.Translation((2, 0, 0)))
+    mark = len(p.bm.verts)
+    p.slab(-3.4, 3.4, -8.6, 8.6, 0, 3.6, ink, ch=1.1)
+    p.slab(-2.7, 2.7, -7.7, 7.7, 3.0, 4.3, WHITE, ch=0.7)
+    since(p, mark, Matrix(((0, 0, 1, 9.4), (0, 1, 0, 0), (-1, 0, 0, 11.2), (0, 0, 0, 1))))   # 上向きに作って前へ倒す
+    for sg in (1, -1):
+        p.ball(14.7, sg * 3.6, 10.9, 1.25, ink, scale=(0.5, 1, 1.15))
+        tube(p, [(1.5, sg * 9.6, 13), (4.5, sg * 6.4, 5), (6, 0, 2.6)], [0.95] * 3, 4, ink)
+    return p
+
+
+def hero_lens():
+    p = Part()
+    for sg in (1, -1):
+        y0, y1 = sorted((sg * 0.5, sg * 6.8))
+        p.slab(-2.0, 2.0, y0, y1, 0, 0.9, WHITE, 'glow', ch=0.7)
+    since(p, 0, Matrix(((0, 0, 1, 13.6), (0, 1, 0, 0), (-1, 0, 0, 11.2), (0, 0, 0, 1))))
+    return p
+
+
+def hero_mouth(kind):
+    p, ink, red = Part(), '#0B0912', '#D8283C'
+    if kind == 0:
+        p.ball(9.4, 0, 5.2, 2.4, ink, scale=(0.45, 1, 0.34))
+    elif kind == 1:
+        p.ball(9.0, 0, 4.9, 2.6, ink, scale=(0.5, 0.95, 1.05), sub=2)
+        p.ball(9.7, 0, 4.3, 1.7, red, scale=(0.5, 0.95, 0.9), sub=2)
+    else:
+        p.ball(9.0, 0, 5.0, 3.7, ink, scale=(0.42, 1.05, 0.85), sub=2)
+        p.ball(9.8, 0, 4.2, 2.6, red, scale=(0.42, 1.05, 0.7), sub=2)
+        p.slab(9.6, 10.9, -2.6, 2.6, 6.0, 7.2, WHITE, ch=0.2, bottom=True)
+    return p
+
+
+def hero_arm_up():
+    p = Part()
+    lathe(p, [(3.4, -13), (3.6, -7)], 8, SKIN)
+    lathe(p, [(3.4, -7.8), (5.3, -7.8), (5.3, -6.6), (5.2, -6.6)], 8, WHITE)
+    lathe(p, [(5.2, -6.6), (4.9, -1), (3.8, 2.6), (0, 4.2)], 8, JERSEY)
+    return p
+
+
+def hero_bicep():
+    p = Part()
+    p.ball(0, 0, 0, 1, SKIN, sub=2)
+    return p
+
+
+def hero_arm_low():
+    p = Part()
+    p.ball(0, 0, 0, 3.5, SKIN)
+    lathe(p, [(0, -11.6), (2.5, -11.4), (3.2, -2)], 8, SKIN)
+    lathe(p, [(3.4, -2), (4.2, -1.6), (4.2, 1.6), (3.4, 2)], 8, STRAP)
+    p.ball(-1.9, 0, 0, 4.8, PADC, scale=(0.72, 1, 1.1), sub=2)
+    p.ball(0, 0, -13, 3.8, SKIN, sub=2)
+    p.ball(2.8, -1.4, -11.8, 1.6, SKIN)
+    return p
+
+
+def hero_leg_up():
+    p = Part()
+    lathe(p, [(4.3, -16), (4.5, -9)], 8, SKIN)
+    lathe(p, [(4.5, -10.2), (7, -10.2), (7, -9.2), (6.9, -9.2)], 9, WHITE)
+    lathe(p, [(6.9, -9.2), (6.6, -4), (5.4, 1), (0, 4)], 9, SHORTS)
+    return p
+
+
+def hero_leg_low():
+    p = Part()
+    p.ball(0, 0, 0, 4.4, SKIN)
+    lathe(p, [(0, -17.4), (3.4, -17.2), (3.6, -12), (4.4, -5), (4.6, -2.6), (3.8, -2.4)], 9, WHITE)
+    for z in (-5.4, -7.8):
+        lathe(p, [(4.2, z - 0.6), (4.75, z - 0.5), (4.75, z + 0.5), (4.2, z + 0.6)], 9, SHOE)
+    lathe(p, [(4.4, -1.9), (5.2, -1.5), (5.2, 1.5), (4.4, 1.9)], 9, STRAP)
+    p.ball(2.3, 0, 0.3, 6.0, PADC, scale=(0.74, 1, 1.08), sub=2)
+    p.ball(6.0, -1.8, 2.2, 1.5, WHITE)
+    return p
+
+
+def hero_foot():
+    p = Part()
+    p.slab(-5.2, 9.6, -3.9, 3.9, -3.6, -1.9, WHITE, ch=0.5, bottom=True)
+    p.slab(-4.7, 5.5, -3.5, 3.5, -1.9, 2.4, SHOE, ch=1.4)
+    p.ball(5.4, 0, -1.6, 3.8, SHOE, scale=(1.05, 0.92, 0.85), sub=2)
+    p.slab(0.5, 4.6, -1.6, 1.6, 1.4, 2.9, WHITE, ch=0.6)
+    return p
+
+
+def rays():
+    """ゴール後の、ださい集中線"""
+    p = Part()
+    for i in range(12):
+        a, w = i * math.tau / 12, 0.05
+        q = lambda r, t: (r * math.cos(t), 0, r * math.sin(t))
+        p.face([q(34, a - w), q(66, a - w * 0.7), q(66, a + w * 0.7), q(34, a + w)][::-1], '#FFD15C' if i % 2 else '#5EF2E8', 'glow')
+    return p
+
+
+def beam():
+    """斬れる障害物の上に出す光の線。色はゲーム側"""
+    p = Part()
+    p.slab(-0.5, 0.5, -0.02, 0.02, 0, 0.03, WHITE, 'glow', ch=0)
+    return p
+
+
 def build():
     old = bpy.data.scenes.get(SCENE)
     if old:
@@ -800,6 +958,10 @@ def build():
         'Verge1': verge(1), 'Verge2': verge(2), 'Fence1': fence(False), 'Fence2': fence(True),
         'Cathedral': cathedral(), 'Peaks': peaks(), 'Ruin': ruin(), 'TreeA': tree(4, 0.12), 'TreeB': tree(9, -0.2),
         'Graves': graves(), 'Crypt': crypt(),
+        'HeroTorso': hero_torso(), 'HeroHead': hero_head(), 'HeroLens': hero_lens(),
+        'HeroMouthA': hero_mouth(0), 'HeroMouthB': hero_mouth(1), 'HeroMouthC': hero_mouth(2),
+        'HeroArmU': hero_arm_up(), 'HeroBicep': hero_bicep(), 'HeroArmL': hero_arm_low(),
+        'HeroLegU': hero_leg_up(), 'HeroLegL': hero_leg_low(), 'HeroFoot': hero_foot(), 'Rays': rays(), 'Beam': beam(),
     }
     report = []
     for i, (name, p) in enumerate(parts.items()):
@@ -813,6 +975,8 @@ def build():
         me.color_attributes.render_color_index = 0
         o = bpy.data.objects.new(name, me)
         o.location = (i % 6 * 1.6, -(i // 6) * 1.8, 0) if i < 24 else (i % 6 * 5 - 8, (i // 6 - 3) * 3, 0)   # 見やすく並べるだけ。ゲームは位置を無視する
+        if name.startswith('Hero') or name == 'Rays':
+            o.scale = (0.03, 0.03, 0.03)   # px 単位で大きいので、見る用に縮める（ゲームは無視する）
         sc.collection.objects.link(o)
         report.append(f'{name}:{len(me.polygons)}')
     return sc, report

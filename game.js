@@ -4,7 +4,7 @@
   const { C, course, cell, rowOf, isPit, newState, step, trainX } = SIM;
   const cv = document.getElementById('c'), main = cv.getContext('2d');
   let g = main;   // いま描いている先
-  const S3 = window.STAGE3D || null, in3d = () => !!(S3 && S3.ready);   // 3d.html のときだけ、主人公たち以外を stage3d.js が描く
+  const S3 = window.STAGE3D || null, in3d = () => !!(S3 && S3.ready);   // 3d.html のときだけ、世界と主人公を stage3d.js が描く
 
   const COL = {
     ink: '#090710', white: '#F4EDE1', bone: '#EDE4D3', boneShade: '#A99C88',
@@ -677,12 +677,6 @@
   // ハードル（墓標・鉄柵バリケード）：通常／転倒／大鎌で真っ二つに斬断
   function drawHurdle(c, r) {
     const id = c * 4 + r, down = s.hit.includes(id), sliced = s.sliced.includes(id), x = c + 0.5, h = 0.72;
-    if (in3d()) {
-      if (sliced || down) return;
-      S3.mask(g, X(x, r + 0.5), Y(r + 0.5), c, r);
-      if (s.reap > 0 && Math.abs(x - s.x) < 10 && rowOf(s.z) === r) line(COL.soul, 3, [[X(x, r), Y(r, h + 0.05)], [X(x, r + 1), Y(r + 1, h + 0.05)]], 0.85);
-      return;
-    }
     if (sliced) {
       // 大鎌で斬り伏せられた墓標（真っ二つに分断＋霊光の斬跡）
       quad('#3A314F', x - 0.12, x + 0.25, r + 0.05, r + 0.44);
@@ -757,7 +751,6 @@
   }
   function drawPickup(c, r) {
     if (s.got.includes(c * 4 + r)) return;
-    if (in3d()) return S3.mask(g, X(c + 0.5, r + 0.5), Y(r + 0.5), c, r);
     const x = X(c + 0.5, r + 0.5), y = Y(r + 0.5), q = calm.matches ? 0.5 : (clock * 1.2) % 1;
     g.strokeStyle = COL.soul; g.lineWidth = 3; g.globalAlpha = (1 - q) * 0.9;
     g.beginPath(); g.ellipse(x, y, SX + 30 * q, SY + 13 * q, 0, 0, 7); g.stroke();
@@ -785,7 +778,6 @@
   }
   function drawSoul(c, r) {
     if (s.souls.includes(c * 4 + r)) return;
-    if (in3d()) return S3.mask(g, X(c + 0.5, r + 0.5), Y(r + 0.5), c, r);
     const x = X(c + 0.5, r + 0.5), y = Y(r + 0.5);
     const bob = calm.matches ? 0 : Math.sin(clock * 4.5 + c) * 6;
     const pulse = calm.matches ? 0.5 : (clock * 1.1 + c * 0.17) % 1;
@@ -829,19 +821,11 @@
 
   // ---- 主人公：かっこ悪い完全防備の脱出者（ヘルメット・ひざ/ひじサポーター・ゴーグル） ----
   // pose: run air glide skate stun fall idle set win lose
-  function figure(px, py, pose, ph, speed, vy, color, outline, size, opts) {
-    size = size || F;
-    opts = opts || {};
-    const ghost = !!opts.ghost;
-    const reap = opts.reap || 0;
-    const swing = opts.swing || 0;
-    const glideT = opts.glideT || 0;
+  // 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。2Dの figure と3Dの stage3d.js が同じものを使う
+  function bodyPose(pose, ph, speed, vy, opts) {
+    const ghost = !!opts.ghost, swing = opts.swing || 0;
     const wt = opts.winT === undefined ? 1 : opts.winT;
 
-    const limb = (x, y, a, b, l1, l2) => {
-      const kx = x + Math.sin(a) * l1, ky = y + Math.cos(a) * l1;
-      return [[x, y], [kx, ky], [kx + Math.sin(b) * l2, ky + Math.cos(b) * l2]];
-    };
     const u = clamp(speed / 10, 0, 1.5);
     let lean = 0.08 + 0.16 * u, hipY = 30, jumpOff = 0, skateC = -1, flexF = 0, legs, arms;
     const sw = 0.38 + 0.55 * Math.min(u, 1.1);
@@ -1082,6 +1066,20 @@
       anim.sy = lerp(anim.sy, scY, 1 - Math.exp(-rdt * 36));
       scX = anim.sx; scY = anim.sy;
     }
+    return { lean, hipY, legs, arms, jumpOff, flexF, skateC, scX, scY, visY, bank, tilt: opts.heroAnim && anim ? anim.zTilt : 0 };
+  }
+  function figure(px, py, pose, ph, speed, vy, color, outline, size, opts) {
+    size = size || F;
+    opts = opts || {};
+    const ghost = !!opts.ghost;
+    const reap = opts.reap || 0;
+    const swing = opts.swing || 0;
+    const glideT = opts.glideT || 0;
+    const { lean, hipY, legs, arms, jumpOff, flexF, scX, scY, visY, bank } = bodyPose(pose, ph, speed, vy, opts);
+    const limb = (x, y, a, b, l1, l2) => {
+      const kx = x + Math.sin(a) * l1, ky = y + Math.cos(a) * l1;
+      return [[x, y], [kx, ky], [kx + Math.sin(b) * l2, ky + Math.cos(b) * l2]];
+    };
 
     g.save(); g.translate(px, py - jumpOff * size + visY * size); g.rotate(bank); g.scale(size * scX, size * scY);
     if (pose === 'stun' || pose === 'fall') { g.translate(0, -28); g.rotate(ph); g.translate(0, 28); }
@@ -1272,21 +1270,25 @@
     g.globalAlpha = a; g.fillStyle = COL.shade; g.beginPath(); g.ellipse(X(x, z), Y(z), SX * q, SY * q, 0, 0, 7); g.fill(); g.globalAlpha = 1;
   }
 
-  function drawGhost() {
-    const p = ghostAt(); if (!p) return;
+  function ghostLook() {
+    const p = ghostAt(); if (!p) return null;
     const [x, y, z, st] = p;
-    if (X(x, z) < -60 || X(x, z) > W + 60 || y < -0.5) return;
-    shadow(x, z, y, 0.4);
-    g.save(); g.globalAlpha = 0.56;
+    if (X(x, z) < -60 || X(x, z) > W + 60 || y < -0.5) return null;
     const flags = p[4] || 0;
     const up = (flags & 1) && (st < 2 || st === 4);
     const gl = !!(flags & 2) && st === 1;
     const sw = !!(flags & 4);
     const rp = !!(flags & 8);
-    const gc = mix('#66D6DE', '#B0F7FF', vivid);
-    if (up) drawBoard(X(x, z), Y(z, y), 0, gc, false, true);
     const pose = up && st < 2 ? 'skate' : gl ? 'glide' : ['run', 'air', 'stun', 'fall', result && result.time < result.ghost ? 'lose' : 'win'][st];
-    figure(X(x, z), Y(z, y) - (up ? 14 * F : 0), pose, x * 1.55, 10, 1, gc, false, F, { ghost: true, swing: sw ? 0.14 : 0, reap: rp ? 1 : 0, glideT: gl ? 0.3 : 0 });
+    return { x, y, z, up, pose, ph: x * 1.55, opts: { ghost: true, swing: sw ? 0.14 : 0, reap: rp ? 1 : 0, glideT: gl ? 0.3 : 0 } };
+  }
+  function drawGhost() {
+    const l = ghostLook(); if (!l) return;
+    const { x, y, z, up } = l, gc = mix('#66D6DE', '#B0F7FF', vivid);
+    shadow(x, z, y, 0.4);
+    g.save(); g.globalAlpha = 0.56;
+    if (up) drawBoard(X(x, z), Y(z, y), 0, gc, false, true);
+    figure(X(x, z), Y(z, y) - (up ? 14 * F : 0), l.pose, l.ph, 10, 1, gc, false, F, l.opts);
     g.restore();
   }
   let ghostRec = null;
@@ -1303,18 +1305,7 @@
   }
 
   const deckTilt = () => s.ground ? 0 : clamp(-s.vy * 0.03, -0.35, 0.25);
-  // stage3d.js に渡す、このコマの様子
-  function scene3d(sx, sy) {
-    const up = y => rise(y) * 0.72 / rise(0.72);   // 2D版の高さの縮め方に合わせる
-    return {
-      cam, oy, sx, sy, clock, calm: calm.matches, vivid, x: s.x, hit: s.hit, sliced: s.sliced, souls: s.souls, got: s.got,
-      ride: s.board ? { x: s.x, y: up(s.y), z: s.z, a: deckTilt(), shade: isPit(s.x, s.z) ? 0 : 1 / (1 + Math.max(0, s.y) * 0.35) } : null,
-      loose: loose && { x: loose.x, y: up(loose.y), z: loose.z, a: loose.a, t: loose.t },
-      reaper: { nose: trainPos(trainClock()), frozen: isFrozen(), t: isFrozen() ? trainClock() : clock },
-    };
-  }
-
-  function drawHero(dt) {
+  function heroLook() {   // いまの姿勢の名前と位相。復活直後の点滅で見えないときは null
     let pose = 'run', ph = phase;
     if (mode === 'ready') pose = 'idle';
     else if (mode === 'count') pose = 'set';
@@ -1323,17 +1314,52 @@
     else if (!s.ground) pose = s.glide ? 'glide' : 'air';
     else if (mode === 'goal') pose = s.vx < 0.4 ? 'win' : 'brake';
     else if (mode === 'fail') pose = s.vx < 0.4 ? 'lose' : 'brake';
-    if (s.wait > 0 && Math.floor(clock * 16) % 2) return;
+    if (s.wait > 0 && Math.floor(clock * 16) % 2) return null;
     if (s.board && (pose === 'run' || pose === 'air' || pose === 'glide')) pose = 'skate';
+    return { pose, ph };
+  }
+  const heroOpts = dt => ({ reap: s.reap, swing: s.swing, glideT: s.glideT, winT, heroAnim: true, rdt: dt / C.PACE });
+  // 着地加速タイミングの輪の大きさ（出さないときは 0）
+  const hopRing = () => mode === 'run' && !s.board && !s.ground && !s.fall && s.vy < 0 && s.y > 0 && !isPit(s.x, s.z) ? 1 + s.y * 0.9 : 0;
+
+  // stage3d.js に渡す、このコマの様子
+  function scene3d(sx, sy, dt) {
+    const up = y => rise(y) * 0.72 / rise(0.72);   // 2D版の高さの縮め方に合わせる
+    const look = heroLook(), gh = ghostLook(), fade = (x, y, z) => isPit(x, z) ? 0 : 1 / (1 + Math.max(0, y) * 0.35);
+    return {
+      cam, oy, sx, sy, clock, dt, calm: calm.matches, vivid, hit: s.hit, sliced: s.sliced, souls: s.souls, got: s.got, hops,
+      hero: {
+        x: s.x, y: up(s.y), z: s.z, row: rowOf(s.z), board: s.board, tilt: deckTilt(), reap: s.reap, swing: s.swing, shade: fade(s.x, s.y, s.z),
+        ring: hopRing(), glide: s.glide, look, body: look && bodyPose(look.pose, look.ph, s.vx, s.vy, heroOpts(dt)), shout: mode === 'count' && countNum === 1,
+        towel: neck => { towel(neck, look.pose, dt); return scarf; },
+      },
+      ghost: gh && { x: gh.x, y: up(gh.y), z: gh.z, board: gh.up, tilt: 0, shade: fade(gh.x, gh.y, gh.z), look: gh, body: bodyPose(gh.pose, gh.ph, 10, 1, gh.opts) },
+      loose: loose && { x: loose.x, y: up(loose.y), z: loose.z, a: loose.a, t: loose.t },
+      reaper: { nose: trainPos(trainClock()), frozen: isFrozen(), t: isFrozen() ? trainClock() : clock },
+    };
+  }
+  // 3Dの主人公に重ねる2Dの印: 滑空の残量と、焦りの汗
+  function heroMarks(h) {
+    const at = S3.hero; if (!at || !h.look) return;
+    const { pose } = h.look, flex = h.body.flexF;
+    if (pose === 'glide' && s.glideT > 0) {
+      g.globalAlpha = 0.9; g.strokeStyle = COL.soul; g.lineWidth = 3.5 * F; g.lineCap = 'round';
+      g.beginPath(); g.arc(at.neck[0], at.neck[1] + 4 * F, 40 * F, Math.PI * 0.65, Math.PI * 0.65 + Math.PI * 0.7 * clamp(s.glideT / C.GLIDE_MAX, 0, 1)); g.stroke(); g.globalAlpha = 1;
+    }
+    if (h.shout || pose === 'glide' || (pose === 'win' && flex > 0.55)) sweat(at.head[0] - 20 * F, at.head[1] - 8 * F + (calm.matches ? 0 : Math.sin(clock * 16) * 2), 0.95 * F);
+  }
+
+  function drawHero(dt) {
+    const look = heroLook(); if (!look) return;
+    const { pose, ph } = look;
     const px = X(s.x, s.z), py = Y(s.z, s.y) - (s.board ? 14 * F : 0);
 
     g.save();
     if (s.fall) { g.beginPath(); g.rect(0, 0, W, Y(rowOf(s.z))); g.clip(); }
-    const board3 = s.board && in3d();   // 3Dのボードは影ごと stage3d.js が描く
-    if (!board3) shadow(s.x, s.z, Math.max(0, s.y), 0.9);
+    shadow(s.x, s.z, Math.max(0, s.y), 0.9);
     // 着地加速タイミングの魔法陣リング
-    if (mode === 'run' && !s.board && !s.ground && !s.fall && s.vy < 0 && s.y > 0 && !isPit(s.x, s.z)) {
-      const q = 1 + s.y * 0.9;
+    const q = hopRing();
+    if (q) {
       g.strokeStyle = s.glide ? COL.soul : COL.gold; g.lineWidth = 3.5;
       g.beginPath(); g.ellipse(X(s.x, s.z), Y(s.z), SX * q, SY * q, 0, 0, 7); g.stroke();
     }
@@ -1343,12 +1369,15 @@
       line(COL.white, 9.5, scarf, 0.95);
       line(s.reap > 0 ? COL.soul : '#4A90D9', 3, scarf, 0.9);
     }
-    const neck = figure(px, py, pose, ph, s.vx, s.vy, COL.jersey, true, F, { reap: s.reap, swing: s.swing, glideT: s.glideT, winT, heroAnim: true, rdt: dt / C.PACE });
+    const neck = figure(px, py, pose, ph, s.vx, s.vy, COL.jersey, true, F, heroOpts(dt));
     // 首元のタオル結び目
     disc(COL.white, neck[0], neck[1] + 2, 4.2 * F);
-    if (s.board && !board3) drawBoard(px, py + 14 * F, deckTilt(), COL.bone, true, false);
+    if (s.board) drawBoard(px, py + 14 * F, deckTilt(), COL.bone, true, false);
     g.restore();
-
+    towel(neck, pose, dt);
+  }
+  // 首のタオルのなびき
+  function towel(neck, pose, dt) {
     const n = 9, seg = (5.5 + 4 * vivid) * F;
     if (!scarf.length) for (let i = 0; i < n; i++) scarf.push([neck[0] - i * seg, neck[1]]);
     scarf[0] = neck;
@@ -1606,14 +1635,16 @@
     g.setTransform(k, 0, 0, k, qx * k, qy * k);
     drawSky();
     if (d3) {
-      S3.draw(scene3d(qx, qy));
+      const now = scene3d(qx, qy, dt);
+      S3.draw(now);
       g = main; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
       g.setTransform(k, 0, 0, k, qx * k, qy * k);
+      heroMarks(now.hero);
     } else { drawTrain(); drawFloor(); drawStations(); }
 
     // 着地ホップの霊光波紋
     for (const h of hops) {
-      h.t += dt; const q = h.t / 0.35; if (q > 1) continue;
+      h.t += dt; const q = h.t / 0.35; if (q > 1 || d3) continue;
       g.strokeStyle = COL.soul; g.lineWidth = 6 * (1 - q) + 1; g.globalAlpha = 1 - q;
       g.beginPath();
       g.ellipse(X(h.x, h.z), Y(h.z), 26 + (50 + 10 * Math.min(h.n, 8)) * q, 11 + (22 + 4 * Math.min(h.n, 8)) * q, 0, 0, 7);
@@ -1622,7 +1653,7 @@
     hops = hops.filter(h => h.t < 0.35);
 
     const a = Math.floor(cam) - 3, b = Math.ceil(cam + W / S) + 1, gh = ghostAt(), hr = rowOf(s.z), hc = s.x;
-    for (let r = 3; r >= 0; r--) {
+    if (!d3) for (let r = 3; r >= 0; r--) {
       const row = (from, to) => { for (let c = Math.max(a, from); c < Math.min(b, to); c++) { const t = cell(c, r); if (t === 'H') drawHurdle(c, r); else if (t === 'S') drawPickup(c, r); else if (t === 'o') drawSoul(c, r); } };
       if (gh && rowOf(gh[2]) === r) drawGhost();
       if (r === hr) { const m = Math.ceil(hc - 0.5); row(a, m); drawHero(dt); row(m, b); } else row(a, b);
