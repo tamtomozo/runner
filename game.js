@@ -2,7 +2,9 @@
 (function () {
   'use strict';
   const { C, course, cell, rowOf, isPit, newState, step, trainX } = SIM;
-  const cv = document.getElementById('c'), g = cv.getContext('2d');
+  const cv = document.getElementById('c'), main = cv.getContext('2d');
+  let g = main;   // いま描いている先
+  const S3 = window.STAGE3D || null, in3d = () => !!(S3 && S3.ready);   // 3d.html のときだけ、床・穴・障害物を stage3d.js が描く
 
   const COL = {
     ink: '#090710', white: '#F4EDE1', bone: '#EDE4D3', boneShade: '#A99C88',
@@ -318,12 +320,14 @@
     k = Math.min(w / 960, h / 540); u = 1 / k; W = w / k; H = h / k; k *= r;
     if (touch && flip) halt();
     fy = TOP + 4 * D + (H - 540) / 2;
+    if (S3) S3.resize(W, H, k, w, h, fy);
   }
   addEventListener('resize', resize);
   const camTarget = () => s.x - W / S * ((touch && W > H ? 0.26 : 0.2) - 0.09 * lead);
   const X = (x, z) => (x - cam) * S + z * SH;
   const rise = y => y > 0 ? y / (1 + y * 0.09) * V : (y || 0) * V;
   const Y = (z, y) => fy + oy - z * D - rise(y);
+  if (S3) S3.setup({ S, D, SH, VY: rise(0.72) / 0.72 });   // 高さは障害物の上端が2D版と揃う縮尺
 
   function poly(c, ...p) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); }
   const quad = (c, x0, x1, z0, z1) => poly(c, X(x0, z0), Y(z0), X(x1, z0), Y(z0), X(x1, z1), Y(z1), X(x0, z1), Y(z1));
@@ -667,6 +671,12 @@
   // ハードル（墓標・鉄柵バリケード）：通常／転倒／大鎌で真っ二つに斬断
   function drawHurdle(c, r) {
     const id = c * 4 + r, down = s.hit.includes(id), sliced = s.sliced.includes(id), x = c + 0.5, h = 0.72;
+    if (in3d()) {
+      if (sliced || down) return;
+      S3.mask(g, X(x, r + 0.5), Y(r + 0.5), c, r);
+      if (s.reap > 0 && Math.abs(x - s.x) < 10 && rowOf(s.z) === r) line(COL.soul, 3, [[X(x, r), Y(r, h + 0.05)], [X(x, r + 1), Y(r + 1, h + 0.05)]], 0.85);
+      return;
+    }
     if (sliced) {
       // 大鎌で斬り伏せられた墓標（真っ二つに分断＋霊光の斬跡）
       quad('#3A314F', x - 0.12, x + 0.25, r + 0.05, r + 0.44);
@@ -1570,9 +1580,17 @@
     goFlash = Math.max(0, goFlash - dt / C.PACE);
     phase += v * dt * 1.55;
 
-    g.setTransform(k, 0, 0, k, 0, 0);
-    if (shake && !calm.matches) g.translate(Math.sin(clock * 90) * 7 * shake, Math.cos(clock * 70) * 5 * shake);
-    drawSky(); drawTrain(); drawFloor(); drawStations();
+    const wob = shake && !calm.matches, qx = wob ? Math.sin(clock * 90) * 7 * shake : 0, qy = wob ? Math.cos(clock * 70) * 5 * shake : 0;
+    const d3 = in3d();
+    if (d3) g = S3.sky;
+    g.setTransform(k, 0, 0, k, qx * k, qy * k);
+    drawSky(); drawTrain();
+    if (d3) {
+      S3.draw({ cam, oy, sx: qx, sy: qy, clock, calm: calm.matches, vivid, hit: s.hit, sliced: s.sliced });
+      g = main; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+      g.setTransform(k, 0, 0, k, qx * k, qy * k);
+    } else drawFloor();
+    drawStations();
 
     // 着地ホップの霊光波紋
     for (const h of hops) {
