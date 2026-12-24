@@ -66,13 +66,13 @@
     }
     // 首に巻いた汗拭きタオル（後ろへパタパタなびく）
     if (G.scarf.length) {
-      line(COL.ink, 13.5, G.scarf, 0.85);
-      line(COL.white, 9.5, G.scarf, 0.95);
-      line(G.s.reap > 0 ? COL.soul : '#4A90D9', 3, G.scarf, 0.9);
+      line(COL.ink, 11.5, G.scarf, 0.85);
+      line(COL.white, 8, G.scarf, 0.95);
+      line(G.s.reap > 0 ? COL.soul : '#4A90D9', 2.6, G.scarf, 0.9);
     }
     const neck = figure(px, py, pose, ph, G.s.vx, G.s.vy, COL.jersey, true, F, heroOpts(dt));
     // 首元のタオル結び目
-    disc(COL.white, neck[0], neck[1] + 2, 4.2 * F);
+    disc(COL.white, neck[0], neck[1] + 2, 3.6 * F);
     if (G.s.board) drawBoard(px, py + 14 * F, deckTilt(), COL.bone, true, false);
     g.restore();
     towel(neck, pose, dt);

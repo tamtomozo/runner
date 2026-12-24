@@ -73,60 +73,60 @@
     }
 
     // ---- 後ろの腕（半袖ジャージ＋素腕＋力こぶ＋ひじサポーター） ----
-    if (outline) line(COL.ink, 10.5, armBack);
-    line(jerseyC, 7.5, [armBack[0], [(armBack[0][0] + armBack[1][0]) * 0.5, (armBack[0][1] + armBack[1][1]) * 0.5]]);
-    line(skinC, 5.5, [[(armBack[0][0] + armBack[1][0]) * 0.5, (armBack[0][1] + armBack[1][1]) * 0.5], armBack[1], armBack[2]]);
+    if (outline) line(COL.ink, 8.6, armBack);
+    line(jerseyC, 5.8, [armBack[0], [(armBack[0][0] + armBack[1][0]) * 0.5, (armBack[0][1] + armBack[1][1]) * 0.5]]);
+    line(skinC, 4.3, [[(armBack[0][0] + armBack[1][0]) * 0.5, (armBack[0][1] + armBack[1][1]) * 0.5], armBack[1], armBack[2]]);
     if (pose === 'win' && !ghost) {
       const bx = lerp(armBack[0][0], armBack[1][0], 0.58), by = lerp(armBack[0][1], armBack[1][1], 0.58) - 2.6 - flexF * 1.4;
       const br = 3.2 + flexF * 2.2;
       disc(COL.ink, bx, by, br + 1.8); disc(skinC, bx, by, br); disc(COL.white, bx - 0.8, by - 1.2, br * 0.28);
     }
-    padShell(armBack[1], 4.8, ghost, color);   // 後ろひじのサポーター
+    padShell(armBack[1], 3.8, ghost, color);   // 後ろひじのサポーター
     if (!ghost) {
       if (pose === 'win') { disc(COL.ink, armBack[2][0], armBack[2][1], 5.4); disc(skinC, armBack[2][0], armBack[2][1], 4.0); }
       else disc(skinC, armBack[2][0], armBack[2][1], 3.3);
     }
 
     // ---- 後ろの脚（短パン＋ひざサポーター＋長すぎる白ハイソックス＋運動靴） ----
-    if (outline) line(COL.ink, 11.5, legBack);
-    line(shortsC, 9.5, [legBack[0], [(legBack[0][0] + legBack[1][0]) * 0.55, (legBack[0][1] + legBack[1][1]) * 0.55]]);
-    line(skinC, 6.5, [[(legBack[0][0] + legBack[1][0]) * 0.55, (legBack[0][1] + legBack[1][1]) * 0.55], legBack[1]]);
-    line(ghost ? color : COL.white, 6.8, [legBack[1], legBack[2]]);   // 上まで引っ張り上げた白ソックス
-    padShell(legBack[1], 5.6, ghost, color);   // 後ろひざのサポーター
+    if (outline) line(COL.ink, 9.4, legBack);
+    line(shortsC, 7.2, [legBack[0], [(legBack[0][0] + legBack[1][0]) * 0.55, (legBack[0][1] + legBack[1][1]) * 0.55]]);
+    line(skinC, 5, [[(legBack[0][0] + legBack[1][0]) * 0.55, (legBack[0][1] + legBack[1][1]) * 0.55], legBack[1]]);
+    line(ghost ? color : COL.white, 5.2, [legBack[1], legBack[2]]);   // 上まで引っ張り上げた白ソックス
+    padShell(legBack[1], 4.4, ghost, color);   // 後ろひざのサポーター
     if (!ghost) {
       disc(COL.ink, legBack[2][0] + 2, legBack[2][1], 5);
       disc(COL.vermilion, legBack[2][0] + 2.5, legBack[2][1] - 0.5, 3.6);
     }
 
     // ---- 胴体（ダボッとした体操着ジャージ＋紺の短パン＋ちょっとぽっこり感） ----
-    if (outline) line(COL.ink, 21, [[hx, hy + 2], [sx, sy + 1]]);
-    line(jerseyC, 15.5, [[hx, hy], [sx, sy + 1]]);
+    if (outline) line(COL.ink, 16.5, [[hx, hy + 2], [sx, sy + 1]]);
+    line(jerseyC, 11.6, [[hx, hy], [sx, sy + 1]]);
     if (!ghost) {
       // 体操着のダサい2本白ライン＆紺のズボン腰
-      line(COL.white, 2.2, [[sx - 4, sy + 4], [hx - 4, hy - 1]]);
-      line(COL.white, 2.2, [[sx + 1, sy + 5], [hx + 1, hy]]);
-      line(shortsC, 15, [[hx, hy + 1], [hx, hy + 6]]);
-      line(COL.white, 2.2, [[hx - 7, hy + 1], [hx + 7, hy + 1]]);
+      line(COL.white, 1.8, [[sx - 3, sy + 4], [hx - 3, hy - 1]]);
+      line(COL.white, 1.8, [[sx + 0.8, sy + 5], [hx + 0.8, hy]]);
+      line(shortsC, 11.4, [[hx, hy + 1], [hx, hy + 4]]);
+      line(COL.white, 2.2, [[hx - 5, hy + 1], [hx + 5, hy + 1]]);
     }
 
     // ---- 前の脚（短パン＋ひざサポーター＋長すぎる白ハイソックス＋運動靴） ----
-    if (outline) line(COL.ink, 11.5, legFront);
-    line(shortsC, 9.5, [legFront[0], [(legFront[0][0] + legFront[1][0]) * 0.55, (legFront[0][1] + legFront[1][1]) * 0.55]]);
-    line(skinC, 6.5, [[(legFront[0][0] + legFront[1][0]) * 0.55, (legFront[0][1] + legFront[1][1]) * 0.55], legFront[1]]);
-    line(ghost ? color : COL.white, 6.8, [legFront[1], legFront[2]]);
+    if (outline) line(COL.ink, 9.4, legFront);
+    line(shortsC, 7.2, [legFront[0], [(legFront[0][0] + legFront[1][0]) * 0.55, (legFront[0][1] + legFront[1][1]) * 0.55]]);
+    line(skinC, 5, [[(legFront[0][0] + legFront[1][0]) * 0.55, (legFront[0][1] + legFront[1][1]) * 0.55], legFront[1]]);
+    line(ghost ? color : COL.white, 5.2, [legFront[1], legFront[2]]);
     if (!ghost) {
       // ソックスのダサい赤2本ライン
       const mx = (legFront[1][0] + legFront[2][0]) * 0.5, my = (legFront[1][1] + legFront[2][1]) * 0.5;
-      line(COL.vermilion, 1.8, [[mx - 3, my], [mx + 3, my]]);
+      line(COL.vermilion, 1.8, [[mx - 2.2, my], [mx + 2.2, my]]);
       disc(COL.ink, legFront[2][0] + 2, legFront[2][1], 5.2);
       disc(COL.vermilion, legFront[2][0] + 2.5, legFront[2][1] - 0.5, 3.8);
     }
-    padShell(legFront[1], 6.0, ghost, color);  // 前ひざのサポーター（くっきり主張！）
+    padShell(legFront[1], 4.7, ghost, color);  // 前ひざのサポーター（くっきり主張！）
 
     // ---- 前の腕（半袖ジャージ＋素腕＋力こぶ＋ひじサポーター） ----
-    if (outline) line(COL.ink, 10.5, armFront);
-    line(jerseyC, 7.5, [armFront[0], [(armFront[0][0] + armFront[1][0]) * 0.5, (armFront[0][1] + armFront[1][1]) * 0.5]]);
-    line(skinC, 5.5, [[(armFront[0][0] + armFront[1][0]) * 0.5, (armFront[0][1] + armFront[1][1]) * 0.5], armFront[1], armFront[2]]);
+    if (outline) line(COL.ink, 8.6, armFront);
+    line(jerseyC, 5.8, [armFront[0], [(armFront[0][0] + armFront[1][0]) * 0.5, (armFront[0][1] + armFront[1][1]) * 0.5]]);
+    line(skinC, 4.3, [[(armFront[0][0] + armFront[1][0]) * 0.5, (armFront[0][1] + armFront[1][1]) * 0.5], armFront[1], armFront[2]]);
     if (pose === 'win' && !ghost) {
       // 上腕二頭筋の力こぶアピール！（ムキッと膨らんでキラリ）
       const bx = lerp(armFront[0][0], armFront[1][0], 0.58), by = lerp(armFront[0][1], armFront[1][1], 0.58) - 2.6 - flexF * 1.6;
@@ -138,7 +138,7 @@
           bx, by + sr, bx - sr * 0.25, by + sr * 0.25, bx - sr, by, bx - sr * 0.25, by - sr * 0.25);
       }
     }
-    padShell(armFront[1], 5.2, ghost, color);  // 前ひじのサポーター（くっきり主張！）
+    padShell(armFront[1], 4.1, ghost, color);  // 前ひじのサポーター（くっきり主張！）
     if (!ghost) {
       if (pose === 'win') { disc(COL.ink, armFront[2][0], armFront[2][1], 5.6); disc(skinC, armFront[2][0], armFront[2][1], 4.2); }
       else disc(skinC, armFront[2][0], armFront[2][1], 3.5);
@@ -146,6 +146,7 @@
 
     // ---- 頭：大きすぎる安全ヘルメット＋分厚いゴーグル＋あご紐＋必死な表情 ----
     const [hx0, hy0] = head;
+    g.translate(hx0, hy0); g.scale(0.92, 0.92); g.translate(-hx0, -hy0);   // 細い体に合わせて少し小さく
     // 顔
     if (outline) disc(COL.ink, hx0 + 1, hy0 + 1, 11.5);
     disc(skinC, hx0 + 1, hy0 + 1, 9.2);

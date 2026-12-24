@@ -71,8 +71,8 @@
       const r1 = mul(Rx(-side * o1), Rz(a1)), r2 = mul(Rx(-side * o2), Rz(a2)), mid = V3(0, -l1, 0).applyMatrix4(r1).add(from);
       return { side, r1, r2, from, mid, end: r => V3(0, -r, 0).applyMatrix4(r2).add(mid) };
     };
-    const arms = [1, -1].map((side, i) => limb(V3(0, 21.5, side * 9.6).applyMatrix4(spine), now.arms[i], side, 13));
-    const legs = [1, -1].map((side, i) => limb(V3(0, -1, side * 4.6), now.legs[i], side, 16));
+    const arms = [1, -1].map((side, i) => limb(V3(0, 21.5, side * 7.4).applyMatrix4(spine), now.arms[i], side, 13));
+    const legs = [1, -1].map((side, i) => limb(V3(0, -1, side * 3.6), now.legs[i], side, 16));
     let low = 99;
     for (const [i, l] of legs.entries()) {
       l.ankle = l.end(17);
@@ -86,11 +86,11 @@
     let spin = fresh().identity();
     if (pose === 'fall') spin = mul(Tr(0, 28, 0), Rz(-ph), Ry(ph * 0.5), Tr(0, -28, 0));
     if (pose === 'stun') {   // 腰を軸に回り、体のいちばん低いところを地面に着ける
-      const turn = mul(Rz(-q.spin), Ry(-rig.yaw)); hip = 8;
+      const turn = mul(Rz(-q.spin), Ry(-rig.yaw)); hip = 6.5;
       const touch = (v, r) => { hip = Math.max(hip, r - v.clone().applyMatrix4(turn).y); };
-      touch(neck, 9); touch(V3(2, 14, 0).applyMatrix4(spine).add(neck), 13);
-      for (const a of arms) { touch(a.mid, 5); touch(a.end(12), 4); }
-      for (const l of legs) { touch(l.mid, 6); for (const x of [-5, 9.5]) touch(V3(x, -3.6, 0).applyMatrix4(l.foot).add(l.ankle), 0); }
+      touch(neck, 7); touch(V3(2, 13, 0).applyMatrix4(spine).add(neck), 12);
+      for (const a of arms) { touch(a.mid, 4); touch(a.end(12), 3.5); }
+      for (const l of legs) { touch(l.mid, 5); for (const x of [-5, 9.5]) touch(V3(x, -3.6, 0).applyMatrix4(l.foot).add(l.ankle), 0); }
       hip += q.hop; spin = mul(Tr(0, hip, 0), Rz(-q.spin), Tr(0, -hip, 0));
     }
     const root = mul(Tr(b.x, b.y + deck, -b.z), Sc(HF / V.P.S, HF / V.P.VY, HDEEP * HF / V.P.D), Rz(-q.bank), Sc(q.scX, q.scY, q.scX), spin, Ry(-rig.yaw), Tr(0, hip, 0));
@@ -100,8 +100,8 @@
     add('Torso', spine); add('Head', ...head);
     for (const a of arms) {
       add('ArmU', ...on(a.from, a.r1)); add('ArmL', ...on(a.mid, a.r2));
-      const w = rig.w.win * (2.2 + q.flexF * 2.6);   // 力こぶ
-      if (w > 0.4) add('Bicep', ...on(a.from, a.r1, Tr(0.6, -7.4, -a.side * (1.2 + q.flexF * 1.9)), Sc(w * 0.95, w * 1.15, w)));
+      const w = rig.w.win * (1.8 + q.flexF * 2.2);   // 力こぶ
+      if (w > 0.4) add('Bicep', ...on(a.from, a.r1, Tr(0.6, -7.4, -a.side * (0.9 + q.flexF * 1.6)), Sc(w * 0.95, w * 1.15, w)));
     }
     for (const l of legs) { add('LegU', ...on(l.from, l.r1)); add('LegL', ...on(l.mid, l.r2)); add('Foot', ...on(l.ankle, l.foot)); }
     add('Lens', ...head);
@@ -133,7 +133,7 @@
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(TN - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, tw = 0.75 * Math.sin(t * 7 - i * 0.8), c = Math.cos(tw), s = Math.sin(tw);
       TOWEL.forEach(([w], j) => {
-        const h = w * 5.2 * c, px = pts[i][0] + nx * h, py = pts[i][1] + ny * h, d = -w * s * 0.05;   // 奥へずらす量
+        const h = w * 4.4 * c, px = pts[i][0] + nx * h, py = pts[i][1] + ny * h, d = -w * s * 0.05;   // 奥へずらす量
         const wz = z - d, x = (px + wz * V.P.SH) / V.P.S + o.cam, y = (V.fy + o.oy + wz * V.P.D - py) / V.P.VY;
         p.setXYZ(i * m + j, x, y, wz); nor.setXYZ(i * m + j, -nx * s, ny * s, c);
       });

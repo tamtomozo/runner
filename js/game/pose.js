@@ -34,8 +34,8 @@
   // 転倒中の腰の高さ: 体のいちばん低いところが地面に着く高さ
   function tumbleHip(lean, legs, arms, spin) {
     const c = Math.cos(spin), s = Math.sin(spin), sx = Math.sin(lean) * 25, sy = -Math.cos(lean) * 25;
-    let h = 8; const low = (x, y, r) => { h = Math.max(h, x * s + y * c + r); };
-    low(sx, sy, 8); low(sx + Math.sin(lean) * 14 + 2, sy - 13, 12);
+    let h = 6.5; const low = (x, y, r) => { h = Math.max(h, x * s + y * c + r); };
+    low(sx, sy, 6.5); low(sx + Math.sin(lean) * 14 + 2, sy - 13, 11);
     for (const [x, y, l1, l2, r, [a, b]] of [...legs.map(q => [0, 0, 16, 17, 1 + 3 * Math.abs(s), q]), ...arms.map(q => [sx, sy + 3, 13, 12, 3, q])]) {
       const kx = x + Math.sin(a) * l1, ky = y + Math.cos(a) * l1;
       low(kx, ky, 5); low(kx + Math.sin(b) * l2, ky + Math.cos(b) * l2, r);

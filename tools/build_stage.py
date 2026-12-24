@@ -806,22 +806,29 @@ def finish_smooth(p, reach, ao=True):
             l[p.col] = (c[0] * memo[key], c[1] * memo[key], c[2] * memo[key], c[3])
 
 
+LIMB, HEAD_K = 0.78, 0.9   # 腕と脚の太さ、頭の大きさ（1 = 元のずんぐりした体型）。長さは動きに関わるので変えない
+
+
+def slim(p, k=LIMB):
+    """太さだけを細くする（長さはそのまま）"""
+    since(p, 0, Matrix.Diagonal((k, k, 1, 1)))
+
+
 def hero_torso():
     p = Part(GLOSS)
     def wob(q, j, i):
-        belly = 1.9 * math.exp(-((q.z - 9) / 5) ** 2) if q.x > 0 else 0
-        return Vector((q.x + belly * q.x / 9, q.y * 1.12, q.z))
-    lathe(p, [(0, -5), (6.4, -4.6), (8, -1), (8.4, 3.2)], 22, SHORTS, wob=wob)
-    lathe(p, [(8.4, 3.2), (8.9, 3.4), (8.9, 4.8), (8.4, 5)], 22, WHITE, wob=wob)
-    lathe(p, [(8.4, 5), (9.4, 9), (8.9, 15), (8.5, 20), (6.6, 23.4), (3.4, 25.4), (0, 25.6)], 22, JERSEY, wob=wob)
+        return Vector((q.x, q.y * 1.12, q.z))
+    lathe(p, [(0, -5), (5.0, -4.6), (6.3, -1), (6.1, 3.2)], 22, SHORTS, wob=wob)
+    lathe(p, [(6.1, 3.2), (6.55, 3.4), (6.55, 4.8), (6.0, 5)], 22, WHITE, wob=wob)
+    lathe(p, [(6.0, 5), (6.1, 9), (6.9, 15), (7.0, 19.6), (5.6, 23), (3.0, 25.2), (0, 25.4)], 22, JERSEY, wob=wob)
     for sg in (1, -1):
-        for x in (-2.2, 1.4):
-            tube(p, [(x, sg * 9.5, 5), (x, sg * 10.6, 9), (x, sg * 10.0, 15), (x, sg * 9.5, 20)], [0.85] * 4, 6, WHITE)
+        for x in (-1.8, 1.1):
+            tube(p, [(x, sg * 6.7, 5), (x, sg * 6.8, 9), (x, sg * 7.7, 15), (x, sg * 7.8, 19.6)], [0.7] * 4, 6, WHITE)
     # 首に巻いた汗拭きタオル
-    loop = [(6.2 * math.cos(a), 6.4 * math.sin(a), 22.9 + 0.8 * math.sin(a * 2)) for a in (i * math.tau / 20 for i in range(21))]
-    tube(p, loop, [2.3] * 21, 10, WHITE)
-    tube(p, [(x * 1.36, y * 1.36, z + 0.4) for x, y, z in loop], [0.7] * 21, 6, TOWEL)
-    p.ball(5.4, -4.6, 21.4, 2.6, WHITE, sub=2)
+    loop = [(5.1 * math.cos(a), 5.4 * math.sin(a), 22.9 + 0.7 * math.sin(a * 2)) for a in (i * math.tau / 20 for i in range(21))]
+    tube(p, loop, [1.9] * 21, 10, WHITE)
+    tube(p, [(x * 1.36, y * 1.36, z + 0.35) for x, y, z in loop], [0.6] * 21, 6, TOWEL)
+    p.ball(4.5, -3.9, 21.6, 2.1, WHITE, sub=2)
     return p
 
 
@@ -861,6 +868,7 @@ def hero_head():
     for sg in (1, -1):
         p.ball(14.7, sg * 3.6, 10.9, 1.25, ink, scale=(0.5, 1, 1.15), sub=2)
         tube(p, [(1.5, sg * 9.6, 13), (4.5, sg * 6.4, 5), (6, 0, 2.6)], [0.95] * 3, 4, ink)
+    since(p, 0, Matrix.Scale(HEAD_K, 4))
     return p
 
 
@@ -870,6 +878,7 @@ def hero_lens():
         y0, y1 = sorted((sg * 0.5, sg * 6.8))
         p.slab(-2.0, 2.0, y0, y1, 0, 0.9, WHITE, 'glow', ch=0.7)
     since(p, 0, Matrix(((0, 0, 1, 13.6), (0, 1, 0, 0), (-1, 0, 0, 11.2), (0, 0, 0, 1))))
+    since(p, 0, Matrix.Scale(HEAD_K, 4))
     return p
 
 
@@ -884,6 +893,7 @@ def hero_mouth(kind):
         p.ball(9.0, 0, 5.0, 3.7, ink, scale=(0.42, 1.05, 0.85), sub=2)
         p.ball(9.8, 0, 4.2, 2.6, red, scale=(0.42, 1.05, 0.7), sub=2)
         p.slab(9.6, 10.9, -2.6, 2.6, 6.0, 7.2, WHITE, ch=0.2, bottom=True)
+    since(p, 0, Matrix.Scale(HEAD_K, 4))
     return p
 
 
@@ -892,6 +902,7 @@ def hero_arm_up():
     lathe(p, [(3.4, -13), (3.6, -7)], 16, SKIN)
     lathe(p, [(3.4, -7.8), (5.3, -7.8), (5.3, -6.6), (5.2, -6.6)], 16, WHITE)
     lathe(p, [(5.2, -6.6), (4.9, -1), (3.8, 2.6), (0, 4.2)], 16, JERSEY)
+    slim(p)
     return p
 
 
@@ -907,8 +918,9 @@ def hero_arm_low():
     lathe(p, [(0, -11.6), (2.5, -11.4), (3.2, -2)], 16, SKIN)
     lathe(p, [(3.4, -2), (4.2, -1.6), (4.2, 1.6), (3.4, 2)], 16, STRAP)
     p.ball(-1.9, 0, 0, 4.8, PADC, scale=(0.72, 1, 1.1), sub=2)
-    p.ball(0, 0, -13, 3.8, SKIN, sub=2)
-    p.ball(2.8, -1.4, -11.8, 1.6, SKIN, sub=2)
+    slim(p)
+    p.ball(0, 0, -13, 3.3, SKIN, sub=2)   # こぶし
+    p.ball(2.4, -1.2, -11.9, 1.4, SKIN, sub=2)
     return p
 
 
@@ -917,6 +929,7 @@ def hero_leg_up():
     lathe(p, [(4.3, -16), (4.5, -9)], 16, SKIN)
     lathe(p, [(4.5, -10.2), (7, -10.2), (7, -9.2), (6.9, -9.2)], 18, WHITE)
     lathe(p, [(6.9, -9.2), (6.6, -4), (5.4, 1), (0, 4)], 18, SHORTS)
+    slim(p)
     return p
 
 
@@ -929,6 +942,7 @@ def hero_leg_low():
     lathe(p, [(4.4, -1.9), (5.2, -1.5), (5.2, 1.5), (4.4, 1.9)], 18, STRAP)
     p.ball(2.3, 0, 0.3, 6.0, PADC, scale=(0.74, 1, 1.08), sub=2)
     p.ball(6.0, -1.8, 2.2, 1.5, WHITE, sub=2)
+    slim(p)
     return p
 
 
@@ -938,6 +952,7 @@ def hero_foot():
     p.slab(-4.7, 5.5, -3.5, 3.5, -1.9, 2.4, SHOE, ch=1.4)
     p.ball(5.4, 0, -1.6, 3.8, SHOE, scale=(1.05, 0.92, 0.85), sub=2)
     p.slab(0.5, 4.6, -1.6, 1.6, 1.4, 2.9, WHITE, ch=0.6)
+    since(p, 0, Matrix.Diagonal((0.92, 0.84, 1, 1)))
     return p
 
 
