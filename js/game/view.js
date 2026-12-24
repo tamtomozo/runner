@@ -4,7 +4,7 @@
   const G = RUN.G, V = RUN.V, { D, TOP, S, SH, RISE } = RUN;
 
   const cv = document.getElementById('c'), main = cv.getContext('2d');
-  const S3 = window.STAGE3D || null, in3d = () => !!(S3 && S3.ready);   // 3d.html のときだけ、世界と主人公を js/draw3d/ が描く
+  const S3 = window.STAGE3D || null, in3d = () => !!(S3 && S3.ready);   // index.html（3D版）のときだけ、世界と主人公を js/draw3d/ が描く
 
   // ---- 画面 ----
   V.W = 960; V.H = 540; V.k = 1; V.fy = 466; V.oy = 0; V.u = 1;

@@ -1,7 +1,7 @@
 # UNDERWORLD ESCAPE
 
-- `index.html` … 2D版
-- `3d.html` … 3D版。`3d.html?fps` で1秒あたりの描画回数を表示。WebGL が使えない端末では自動で2D版の絵になる
+- `index.html` … 3D版（正式版）。`index.html?fps` で1秒あたりの描画回数を表示。WebGL が使えない端末では自動で2D版の絵になる
+- `2d.html` … 2D版
 
 ビルドは不要。HTML を開けばそのまま動く。
 
@@ -30,7 +30,7 @@
 - ゲーム側は `window.RUN` でつながる。状態は `RUN.G`、画面の大きさは `RUN.V`
 - 3D側は `window.STAGE3D` でつながる。ゲーム側から渡すのは `js/draw3d/scene.js` が作る「このコマの様子」だけ
 - ファイルは HTML に書いた順に読まれる。先に読んだファイルの関数は冒頭でまとめて受け取り、後のファイルの関数は `RUN.名前()` で呼ぶ
-- ファイルを足したら、`index.html` と `3d.html` の両方に書く（`js/draw3d/` は `3d.html` だけ）
+- ファイルを足したら、`index.html` と `2d.html` の両方に書く（`js/draw3d/` は `index.html` だけ）
 
 ## 確認
 

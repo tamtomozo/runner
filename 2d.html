@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNDERWORLD ESCAPE 2D</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0D0916; }
+  canvas { display: block; position: fixed; left: 0; top: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="UNDERWORLD ESCAPE"></canvas>
+<!-- コースと物理、音 -->
+<script src="js/sim.js"></script>
+<script src="js/audio.js"></script>
+<!-- 進行と入力 -->
+<script src="js/game/config.js"></script>
+<script src="js/game/view.js"></script>
+<script src="js/game/record.js"></script>
+<script src="js/game/state.js"></script>
+<script src="js/game/input.js"></script>
+<script src="js/game/update.js"></script>
+<script src="js/game/pose.js"></script>
+<!-- 2Dの描画 -->
+<script src="js/draw2d/sky.js"></script>
+<script src="js/draw2d/reaper.js"></script>
+<script src="js/draw2d/floor.js"></script>
+<script src="js/draw2d/props.js"></script>
+<script src="js/draw2d/figure.js"></script>
+<script src="js/draw2d/hero.js"></script>
+<script src="js/draw2d/effects.js"></script>
+<script src="js/draw2d/icons.js"></script>
+<script src="js/draw2d/menu.js"></script>
+<script src="js/draw2d/ui.js"></script>
+<!-- 起動（最後） -->
+<script src="js/game/main.js"></script>
+</body>
+</html>

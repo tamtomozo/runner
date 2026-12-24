@@ -6,14 +6,32 @@
 <title>UNDERWORLD ESCAPE</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0D0916; }
-  canvas { display: block; position: fixed; left: 0; top: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; position: fixed; left: 0; top: 0; }
+  #c { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #fps { position: fixed; left: 8px; bottom: 6px; color: #5EF2E8; font: 700 14px monospace; pointer-events: none; }
 </style>
 </head>
 <body>
+<!-- 奥から順に: 空と月（2D）→ 遠景・死神・床・障害物・主人公（3D）→ 火花と画面表示（2D） -->
+<canvas id="sky"></canvas>
+<canvas id="gl"></canvas>
 <canvas id="c" role="img" aria-label="UNDERWORLD ESCAPE"></canvas>
 <!-- コースと物理、音 -->
 <script src="js/sim.js"></script>
 <script src="js/audio.js"></script>
+<!-- 3Dの描画 -->
+<script src="vendor/three.js"></script>
+<script src="models/stage.js"></script>
+<script src="js/draw3d/core.js"></script>
+<script src="js/draw3d/materials.js"></script>
+<script src="js/draw3d/models.js"></script>
+<script src="js/draw3d/ground.js"></script>
+<script src="js/draw3d/hurdles.js"></script>
+<script src="js/draw3d/items.js"></script>
+<script src="js/draw3d/hero.js"></script>
+<script src="js/draw3d/reaper.js"></script>
+<script src="js/draw3d/quality.js"></script>
+<script src="js/draw3d/stage.js"></script>
 <!-- 進行と入力 -->
 <script src="js/game/config.js"></script>
 <script src="js/game/view.js"></script>
@@ -33,7 +51,20 @@
 <script src="js/draw2d/icons.js"></script>
 <script src="js/draw2d/menu.js"></script>
 <script src="js/draw2d/ui.js"></script>
+<script src="js/draw3d/scene.js"></script>
 <!-- 起動（最後） -->
 <script src="js/game/main.js"></script>
+<script>
+  // index.html?fps で1秒あたりの描画回数を表示
+  if (new URLSearchParams(location.search).has('fps')) {
+    const el = document.body.appendChild(document.createElement('div')); el.id = 'fps';
+    let n = 0, t0 = performance.now();
+    requestAnimationFrame(function f(t) {
+      n++;
+      if (t - t0 >= 500) { el.textContent = Math.round(n * 1000 / (t - t0)) + ' fps' + (!STAGE3D.ready ? ' (2D)' : STAGE3D.quality < 1 ? ' 解像度' + STAGE3D.quality * 100 + '%' : ''); n = 0; t0 = t; }
+      requestAnimationFrame(f);
+    });
+  }
+</script>
 </body>
 </html>
