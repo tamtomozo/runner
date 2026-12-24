@@ -2,7 +2,7 @@
 (function (S3) {
   'use strict';
   const T = window.THREE;
-  const { time, reap, mistC, portalC, heroRim, heroLens, heroScale, ghostC, layerOf } = S3;
+  const { time, reap, mistC, portalC, heroRim, heroLens, heroScale, ghostC, layerOf, SOUL } = S3;
 
   // ---- 材質 ----
   // マントのはためき。鎌の先端が x = 0 なので、体（x = -1.1）より後ろほど大きく波打つ
@@ -99,38 +99,41 @@
     fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }', ...rest, uniforms: { bones, ...rest.uniforms },
     vertexShader: `${boneHead} ${vertex.replace('POSE', 'viewMatrix * modelMatrix * bones[int(bone + 0.5)]')}`,
   });
-  // 主人公の陰影。明るさの調整はここ。向きは x = 進む向き、y = 上、z = 手前
+  // 主人公と骨ボードの陰影。明るさの調整はここ。向きは x = 進む向き、y = 上、z = 手前
   const HERO_LIGHT = `
     const vec3 KEY = vec3(0.70, 0.61, 0.37), KEY_C = vec3(1.42, 1.28, 1.06);        // 主な光（右の上、少し手前）
     const vec3 MOON = vec3(0.45, 0.62, -0.64), MOON_C = vec3(0.62, 0.74, 1.15);     // 月の逆光（右奥の上）。輪郭を床から浮かせる
     const vec3 SKY_C = vec3(0.25, 0.25, 0.44), GROUND_C = vec3(0.11, 0.07, 0.14);   // 影の側に回り込む光: 空と床
     const vec3 EYE = vec3(0.14, 0.41, 0.90);                                        // 見ている側`;
-  // bones なしは首のタオル用（法線と位置をそのまま使う）。帯電中は rim で輪郭が光る。色の4つ目はツヤで、1 はゴーグルのレンズ
-  const heroMat = bones => new T.ShaderMaterial({
-    vertexColors: true, side: bones ? T.FrontSide : T.DoubleSide,
-    uniforms: { rim: heroRim, lens: heroLens, scale: heroScale, ...(bones ? { bones } : {}) },
+  // 色の4つ目はツヤ。1 は光るガラス（ゴーグルのレンズ、骨ボードの車輪と瞳）の印で、lens の色が self の強さで光る。rim は輪郭の光
+  const litMat = (uniforms, self, head, place, twoSided) => new T.ShaderMaterial({
+    vertexColors: true, side: twoSided ? T.DoubleSide : T.FrontSide, uniforms,
     vertexShader: `
-      ${bones ? boneHead : ''} uniform vec3 scale; varying vec3 vN; varying vec4 vC;
+      ${head} varying vec3 vN; varying vec4 vC;
       void main() {
         vC = color;
-        ${bones ? 'mat4 b = bones[int(bone + 0.5)]; vN = mat3(b) * normal / scale; vec4 p = b * vec4(position, 1.0);' : 'vN = normal; vec4 p = vec4(position, 1.0);'}
+        ${place}
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
     fragmentShader: `
       varying vec3 vN; varying vec4 vC; uniform vec3 rim, lens; ${HERO_LIGHT}
       void main() {
-        vec3 n = normalize(vN); ${bones ? '' : 'if (dot(n, EYE) < 0.0) n = -n;'}
+        vec3 n = normalize(vN); ${twoSided ? 'if (dot(n, EYE) < 0.0) n = -n;' : ''}
         float gloss = vC.a, glass = step(0.97, gloss), edge = pow(1.0 - max(dot(n, EYE), 0.0), 2.4);
         vec3 base = mix(vC.rgb, lens * 0.7, glass);
         vec3 wrap = vec3(0.24, 0.13, 0.10);   // 明暗の境目に赤みを残し、肌を柔らかく見せる
         vec3 lit = clamp((dot(n, KEY) + wrap) / (1.0 + wrap), 0.0, 1.0);
-        vec3 c = base * (mix(GROUND_C, SKY_C, n.y * 0.5 + 0.5) + KEY_C * lit + glass * 0.35);
+        vec3 c = base * (mix(GROUND_C, SKY_C, n.y * 0.5 + 0.5) + KEY_C * lit + glass * ${self.toFixed(2)});
         float shine = pow(max(dot(n, normalize(KEY + EYE)), 0.0), mix(10.0, 75.0, gloss));
         c += KEY_C * shine * gloss * gloss * 1.5 + SKY_C * edge * gloss * 0.8;
         c += MOON_C * edge * smoothstep(-0.25, 0.6, dot(n, MOON)) * 0.75 + rim * edge;
         gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
       }`,
   });
+  const heroUni = { rim: heroRim, lens: heroLens, scale: heroScale };
+  const heroMat = bones => litMat({ ...heroUni, bones }, 0.35, boneHead + 'uniform vec3 scale;', 'mat4 b = bones[int(bone + 0.5)]; vN = mat3(b) * normal / scale; vec4 p = b * vec4(position, 1.0);');
+  const towelMat = () => litMat(heroUni, 0, '', 'vN = normal; vec4 p = vec4(position, 1.0);', true);
+  const boardMat = () => litMat({ rim: { value: SOUL.clone().multiplyScalar(0.1) }, lens: { value: SOUL } }, 0.75, '', 'vN = mat3(instanceMatrix) * normal; vec4 p = instanceMatrix * vec4(position, 1.0);');
   const heroShadowMat = bones => boned(bones, 'void main() { gl_Position = projectionMatrix * POSE * vec4(position, 1.0); }', {});
   // ゴースト。先に奥行きだけを描き、手前の面だけを半透明で重ねる（手足が透けて濁らない）
   // bones を渡すと体用、渡さないと骨ボード用
@@ -159,6 +162,7 @@
   }
   function matFor(name, kind) {
     if (name === 'Ring') return new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+    if (name === 'Board') return boardMat();
     if (kind === 'liquid') return liquid();
     if (kind === 'portal') return portal();
     if (kind === 'glow') return glow(name === 'Boost' ? 1 : 0, name === 'ReaperCloak' ? WAVE : name === 'LanternFire' ? 'p.x += sin(t * 9.0 + p.y * 9.0) * 0.12 * max(0.0, p.y - 1.36);' : '');
@@ -167,5 +171,5 @@
     return new T.MeshLambertMaterial({ vertexColors: true });
   }
 
-  Object.assign(S3, { BONES, heroShadowMat, ghostMat, matFor, heroMat, soft });
+  Object.assign(S3, { BONES, heroShadowMat, ghostMat, matFor, heroMat, towelMat, soft });
 })(window.STAGE3D);

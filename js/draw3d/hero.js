@@ -4,7 +4,7 @@
   const T = window.THREE;
   const { cell } = SIM;
   const V = S3.V, {
-    rigs, SOUL, BLOOD, LENS, heroLens, heroScale, put, C3, heroRim, ghostC, PAD, GOLD, M2, M3, col, at, pushed, disc, tint, pulse, flat, heroMat, broken,
+    rigs, SOUL, BLOOD, LENS, heroLens, heroScale, put, C3, heroRim, ghostC, PAD, GOLD, col, at, disc, tint, pulse, flat, towelMat, broken,
     boardAt,
   } = S3;
 
@@ -108,7 +108,7 @@
     for (const n of ['position', 'normal']) geo.setAttribute(n, new T.BufferAttribute(new Float32Array(TN * m * 3), 3).setUsage(T.DynamicDrawUsage));
     geo.setAttribute('color', new T.BufferAttribute(c, 4)); geo.setIndex(idx);
     heroScale.value.set(1 / V.P.S, 1 / V.P.VY, HDEEP / V.P.D);   // 体をつぶす比率。陰影はつぶす前の形で計算する
-    towelMesh = new T.Mesh(geo, heroMat()); towelMesh.matrixAutoUpdate = false; towelMesh.frustumCulled = false; towelMesh.castShadow = true; V.scene.add(towelMesh);
+    towelMesh = new T.Mesh(geo, towelMat()); towelMesh.matrixAutoUpdate = false; towelMesh.frustumCulled = false; towelMesh.castShadow = true; V.scene.add(towelMesh);
   }
   function layTowel(o, pts, z, t) {
     const { position: p, normal: nor } = towelMesh.geometry.attributes, m = TOWEL.length;
@@ -143,11 +143,6 @@
       const n = S3.hero.neck; towelMesh.visible = true;
       layTowel(o, h.towel(n), n[2] - 0.02, t);
       if (lit) disc('Halo', h.x, h.y + 0.95, h.z, 74, 84, tint(power, 0.5), 0.6);
-      if (h.look.pose === 'win') {
-        const f = h.body.flexF, r = 1.18 + f * 0.2;
-        disc('Halo', h.x, 1.05, h.z, 120, 120, tint(GOLD, 0.45 + f * 0.25), 0.8);
-        put('Rays', pushed(h.x, 1.05, h.z, 0.8).multiply(M2.makeScale(r * HF / V.P.S, r * HF / V.P.VY, 1)).multiply(M3.makeRotationZ(o.calm ? 0 : -o.clock * 1.4)));
-      }
     } else { poses.Hero.on = false; rigs.Hero.show(false); }
     const g = o.ghost;
     if (g) {

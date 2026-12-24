@@ -43,7 +43,7 @@
   }
 
   // ---- 毎コマ動く小物: 魂・骨ボード・灯り・光の輪 ----
-  const LIVE = ['Ring', 'Soul', 'Spark', 'Board', 'LanternFire', 'Halo', 'Shade', 'Mist', 'ReaperBody', 'ReaperCloak', 'ReaperScythe', 'ReaperSeal', 'ReaperChain', 'Beam', 'Rays', 'GhostBoard'];
+  const LIVE = ['Ring', 'Soul', 'Spark', 'Board', 'LanternFire', 'Halo', 'Shade', 'Mist', 'ReaperBody', 'ReaperCloak', 'ReaperScythe', 'ReaperSeal', 'ReaperChain', 'Beam', 'GhostBoard'];
 
   // ---- 視点。2D版の斜め投影と1ピクセルもずれないように、行列を直接作る ----
   const dir = new T.Vector3(), eye = new T.Vector3(), zero = new T.Vector3(), up = new T.Vector3(0, 1, 0);

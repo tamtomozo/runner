@@ -30,7 +30,7 @@ class Part:
     """面ごとに色と材質を持つメッシュ"""
 
     def __init__(self, gloss=None):
-        self.gloss = gloss   # 色 → ツヤ（0〜1）の表。頂点色の4つ目に入れる。主人公だけが使う
+        self.gloss = gloss   # 色 → ツヤ（0〜1）の表。頂点色の4つ目に入れる。主人公と骨ボードが使う
         self.bm = bmesh.new()
         self.col = self.bm.loops.layers.float_color.new('Color')
 
@@ -327,11 +327,12 @@ def facing(f):
     return Matrix((x, -f, z)).transposed().to_4x4()
 
 
-def skull2(p, c, r, f, eyes=None):
-    """大きめの頭蓋骨。eyes に色を渡すと眼窩の奥に光る瞳を置く"""
+def skull2(p, c, r, f, eyes=None, fine=False):
+    """大きめの頭蓋骨。eyes に色を渡すと眼窩の奥に光る瞳を置く。fine = 細かく分割（滑らかにする部品用）"""
+    sub = 3 if fine else 2
     mark = len(p.bm.verts)
     dark = '#090710'
-    p.ball(0, 0, 0, r, BONE, scale=(0.92, 1.02, 0.95), sub=2)
+    p.ball(0, 0, 0, r, BONE, scale=(0.92, 1.02, 0.95), sub=sub)
     p.ball(0, -r * 0.5, -r * 0.62, r * 0.62, BONE, scale=(0.95, 0.85, 0.62), sub=2, k=0.95)
     p.slab(-r * 0.42, r * 0.42, -r * 1.02, -r * 0.3, -r * 1.22, -r * 0.92, BONE_D, ch=r * 0.06)
     for i in range(4):
@@ -340,8 +341,8 @@ def skull2(p, c, r, f, eyes=None):
     for sg in (1, -1):
         p.ball(sg * r * 0.36, -r * 0.8, -r * 0.1, r * 0.27, dark, scale=(1, 0.75, 1.08), sub=2)
         if eyes:
-            p.ball(sg * r * 0.36, -r * 0.95, -r * 0.1, r * 0.14, eyes, 'glow', sub=1)
-    p.ball(0, -r * 0.98, -r * 0.42, r * 0.1, dark, scale=(0.8, 0.6, 1.4))
+            p.ball(sg * r * 0.36, -r * 0.95, -r * 0.1, r * 0.14, eyes, 'stone' if fine else 'glow', sub=1)
+    p.ball(0, -r * 0.98, -r * 0.42, r * 0.1, dark, scale=(0.8, 0.6, 1.4), sub=sub - 1)
     since(p, mark, Matrix.Translation(c) @ facing(f))
 
 
@@ -377,24 +378,32 @@ def spark():
 
 
 def board():
-    """骨ボード。背骨の板、大腿骨の縁、頭蓋骨の舳先、霊魂の車輪"""
-    p = Part()
+    """骨ボード。背骨の板、肋骨、大腿骨の縁、頭蓋骨の舳先、霊魂の車輪"""
+    soul_ = '#5EF2E8'
+    p = Part({BONE: 0.42, '#D8CBB4': 0.38, BONE_D: 0.25, '#F8F2E6': 0.6, IRON: 0.7, '#090710': 0.15, '#0B3A44': 0.6, soul_: 1})   # ツヤ 1 は魂の光
     for i in range(8):
         x = -0.42 + i * 0.105
         up = 0.05 * max(0, 1 - i / 1.5)
-        p.slab(x, x + 0.092, -0.085, 0.085, 0.2 + up, 0.29 + up, BONE if i % 2 else '#D8CBB4', ch=0.018, bottom=True)
-        p.slab(x + 0.025, x + 0.067, -0.17, 0.17, 0.215 + up, 0.262 + up, BONE_D, ch=0.012)
+        p.slab(x, x + 0.094, -0.085, 0.085, 0.2 + up, 0.292 + up, BONE if i % 2 else '#D8CBB4', ch=0.03, bottom=True)
+        c = x + 0.047
+        tube(p, [(c, y, 0.24 + up + h) for y, h in ((-0.17, 0.004), (-0.12, 0.012), (0, 0), (0.12, 0.012), (0.17, 0.004))], [0.026, 0.02, 0.03, 0.02, 0.026], 10, BONE_D)
     for y in (-0.17, 0.17):
-        tube(p, [(-0.5, y, 0.31), (-0.36, y, 0.25), (0.34, y, 0.25), (0.46, y, 0.28)], [0.034, 0.03, 0.03, 0.034], 6, BONE)
+        tube(p, [(-0.51, y, 0.315), (-0.44, y, 0.283), (-0.34, y, 0.255), (0, y, 0.248), (0.3, y, 0.25), (0.4, y, 0.265), (0.465, y, 0.283)],
+             [0.037, 0.03, 0.027, 0.025, 0.027, 0.03, 0.037], 12, BONE)
         for x, z in ((-0.52, 0.32), (0.47, 0.285)):
-            p.ball(x, y + 0.025, z, 0.042, BONE)
-            p.ball(x, y - 0.025, z, 0.042, BONE)
-    skull2(p, (0.56, 0, 0.34), 0.125, (0.72, -0.65, 0.2), '#5EF2E8')
+            p.ball(x, y + 0.026, z, 0.045, BONE, sub=2)
+            p.ball(x, y - 0.026, z, 0.045, BONE, sub=2)
+    skull2(p, (0.56, 0, 0.34), 0.125, (0.72, -0.65, 0.2), soul_, fine=True)
     for x in (-0.27, 0.27):
-        tube(p, [(x, -0.15, 0.1), (x, 0.15, 0.1)], [0.022, 0.022], 5, IRON)
+        tube(p, [(x, -0.15, 0.1), (x, 0.15, 0.1)], [0.024, 0.024], 10, IRON)
         for y in (-0.16, 0.16):
-            p.ball(x, y, 0.09, 0.088, '#5EF2E8', 'glow', scale=(1, 0.55, 1), sub=2)
-            p.ball(x, y - 0.045, 0.09, 0.035, '#0B3A44', 'glow', scale=(1, 0.4, 1))
+            p.ball(x, y, 0.09, 0.088, soul_, scale=(1, 0.55, 1), sub=2)
+            p.ball(x, y - 0.045, 0.09, 0.035, '#0B3A44', scale=(1, 0.4, 1), sub=2)
+    for f in p.bm.faces:   # 光を強く受けるので、白飛びしないように濃い象牙色へ落とす（魂の光はそのまま）
+        for l in f.loops:
+            r, g, b, a = l[p.col]
+            if a < 1:
+                l[p.col] = (r * 0.6, g * 0.53, b * 0.42, a)
     return p
 
 
@@ -774,14 +783,15 @@ HELMET, HELMET_D, PADC, STRAP, TOWEL = '#F5CD42', '#B98C14', '#FF7838', '#1B2030
 GLOSS = {JERSEY: 0.08, SHORTS: 0.1, SKIN: 0.28, SHOE: 0.6, HELMET: 0.85, HELMET_D: 0.6, PADC: 0.65, STRAP: 0.3, WHITE: 0.05, '#0B0912': 0.7}
 
 
-def finish_hero(p, name):
-    """面を滑らかにつなぎ、ほかの面に囲まれた所（つばの下、首まわりなど）を暗くする"""
-    bmesh.ops.remove_doubles(p.bm, verts=p.bm.verts, dist=1e-3)
+def finish_smooth(p, reach, ao=True):
+    """面を滑らかにつなぎ、ほかの面に囲まれた所（つばの下、首まわりなど）を暗くする。reach = 陰が届く距離"""
+    s = reach / 9
+    bmesh.ops.remove_doubles(p.bm, verts=p.bm.verts, dist=1e-3 * s)
     bmesh.ops.triangulate(p.bm, faces=p.bm.faces)
     p.bm.normal_update()
-    if name in ('HeroBicep', 'HeroLens'):
+    if not ao:
         return
-    tree, reach, memo = BVHTree.FromBMesh(p.bm), 9.0, {}
+    tree, memo = BVHTree.FromBMesh(p.bm), {}
     dirs = [Vector((math.sqrt(1 - z * z) * math.cos(i * 2.39996), math.sqrt(1 - z * z) * math.sin(i * 2.39996), z)) for i in range(64) for z in [1 - (i + 0.5) / 32]]
     for f in p.bm.faces:
         for l in f.loops:
@@ -789,7 +799,7 @@ def finish_hero(p, name):
             if key not in memo:
                 n = f.normal
                 near = [d for d in dirs if d.dot(n) > 0.15]
-                o = l.vert.co.lerp(f.calc_center_median(), 0.06) + n * 0.12
+                o = l.vert.co.lerp(f.calc_center_median(), 0.06) + n * 0.12 * s
                 hit = sum(d.dot(n) * (1 - q[3] / reach) for d in near for q in [tree.ray_cast(o, d, reach)] if q[0])
                 memo[key] = 1 - 0.75 * min(1, 1.5 * hit / sum(d.dot(n) for d in near))
             c = l[p.col]
@@ -931,16 +941,6 @@ def hero_foot():
     return p
 
 
-def rays():
-    """ゴール後の、ださい集中線"""
-    p = Part()
-    for i in range(12):
-        a, w = i * math.tau / 12, 0.05
-        q = lambda r, t: (r * math.cos(t), 0, r * math.sin(t))
-        p.face([q(34, a - w), q(66, a - w * 0.7), q(66, a + w * 0.7), q(34, a + w)][::-1], '#FFD15C' if i % 2 else '#5EF2E8', 'glow')
-    return p
-
-
 def beam():
     """斬れる障害物の上に出す光の線。色はゲーム側"""
     p = Part()
@@ -993,17 +993,17 @@ def build():
         'HeroTorso': hero_torso(), 'HeroHead': hero_head(), 'HeroLens': hero_lens(),
         'HeroMouthA': hero_mouth(0), 'HeroMouthB': hero_mouth(1), 'HeroMouthC': hero_mouth(2),
         'HeroArmU': hero_arm_up(), 'HeroBicep': hero_bicep(), 'HeroArmL': hero_arm_low(),
-        'HeroLegU': hero_leg_up(), 'HeroLegL': hero_leg_low(), 'HeroFoot': hero_foot(), 'Rays': rays(), 'Beam': beam(),
+        'HeroLegU': hero_leg_up(), 'HeroLegL': hero_leg_low(), 'HeroFoot': hero_foot(), 'Beam': beam(),
     }
     report = []
     for i, (name, p) in enumerate(parts.items()):
         me = bpy.data.meshes.new(name)
-        hero = name.startswith('Hero')
-        if hero:
-            finish_hero(p, name)
+        smooth = name.startswith('Hero') or name == 'Board'
+        if smooth:
+            finish_smooth(p, 0.12 if name == 'Board' else 9.0, name not in ('HeroBicep', 'HeroLens'))   # 主人公は px、骨ボードはマスが単位
         bmesh.ops.triangulate(p.bm, faces=p.bm.faces)
         p.bm.to_mesh(me)
-        if hero:
+        if smooth:
             me.shade_smooth()
             me.set_sharp_from_angle(angle=math.radians(50))   # これより急な角だけ、くっきり残す
         p.bm.free()
@@ -1013,7 +1013,7 @@ def build():
         me.color_attributes.render_color_index = 0
         o = bpy.data.objects.new(name, me)
         o.location = (i % 6 * 1.6, -(i // 6) * 1.8, 0) if i < 24 else (i % 6 * 5 - 8, (i // 6 - 3) * 3, 0)   # 見やすく並べるだけ。ゲームは位置を無視する
-        if name.startswith('Hero') or name == 'Rays':
+        if name.startswith('Hero'):
             o.scale = (0.03, 0.03, 0.03)   # px 単位で大きいので、見る用に縮める（ゲームは無視する）
         sc.collection.objects.link(o)
         report.append(f'{name}:{len(me.polygons)}')

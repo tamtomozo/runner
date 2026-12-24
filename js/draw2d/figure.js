@@ -40,19 +40,6 @@
     g.save(); g.translate(px, py - jumpOff * size + visY * size); g.rotate(bank); g.scale(size * scX, size * scY);
     if (pose === 'stun' || pose === 'fall') { g.translate(0, -28); g.rotate(ph); g.translate(0, 28); }
 
-    // ゴール後の上腕二頭筋アピール背後のださい集中線・後光
-    if (pose === 'win' && !ghost) {
-      const a0 = calm.matches ? 0 : G.clock * 1.4;
-      g.save();
-      g.translate(0, -34);
-      g.globalAlpha = 0.18 + flexF * 0.14; disc(COL.gold, 0, 0, 44 + flexF * 8);
-      for (let i = 0; i < 8; i++) {
-        const a = a0 + i * Math.PI / 4;
-        line(i % 2 ? COL.gold : COL.soul, 2.2, [[Math.cos(a) * 28, Math.sin(a) * 28], [Math.cos(a) * (46 + flexF * 10), Math.sin(a) * (46 + flexF * 10)]], 0.65);
-      }
-      g.restore();
-    }
-
     const hx = -2, hy = -hipY;
     const sx = hx + Math.sin(lean) * 25, sy = hy - Math.cos(lean) * 25;
     const head = [sx + Math.sin(lean) * 14 + 2, sy - 13];

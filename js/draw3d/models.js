@@ -5,8 +5,8 @@
   const V = S3.V, { layerOf, kits, rigs, C3, BONES, heroMat, heroShadowMat, ghostMat, matFor } = S3;
 
   // ---- 同じ部品をまとめて描く入れ物 ----
-  const TINTED = /^(Floor|Ring|Spark|LanternFire|Reaper|Halo|Shade|Beam)/, CAST = /^(Hurdle|Board)/, NOSHADE = /^(Pit|Reaper|Gate|Lantern|Verge|Fence)/;
-  const capOf = n => /^(Reaper|Gate|Board|Ghost|Rays)/.test(n) ? 4 : layerOf[n] ? 24 : 256;
+  const TINTED = /^(Floor|Ring|Spark|LanternFire|Reaper|Halo|Shade|Beam)/, CAST = /^(Hurdle|Board)/, NOSHADE = /^(Pit|Reaper|Gate|Lantern|Verge|Fence|Board)/;
+  const capOf = n => /^(Reaper|Gate|Board|Ghost)/.test(n) ? 4 : layerOf[n] ? 24 : 256;
   // 自動の行列計算と画面外の判定は止める（置き場所は instanceMatrix が持つ）
   function join(m, order) {
     m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order || 0;
