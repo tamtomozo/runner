@@ -1,6 +1,6 @@
 // コースの検証: node tools/check.js
 // 「押しっぱなし」「着地加速なし」「ほぼ最速」の3通りで完走タイム（実際の秒）を出す
-const S = require('../sim.js');
+const S = require('../js/sim.js');
 const { C, course } = S;
 const HOLD = 10; // 1手 = 10ステップ
 

@@ -12,16 +12,48 @@
 </style>
 </head>
 <body>
-<!-- 奥から順に: 空と月（2D）→ 遠景・死神・床・障害物・小物（3D）→ 主人公と画面表示（2D） -->
+<!-- 奥から順に: 空と月（2D）→ 遠景・死神・床・障害物・主人公（3D）→ 火花と画面表示（2D） -->
 <canvas id="sky"></canvas>
 <canvas id="gl"></canvas>
 <canvas id="c" role="img" aria-label="UNDERWORLD ESCAPE"></canvas>
+<!-- コースと物理、音 -->
+<script src="js/sim.js"></script>
+<script src="js/audio.js"></script>
+<!-- 3Dの描画 -->
 <script src="vendor/three.js"></script>
 <script src="models/stage.js"></script>
-<script src="sim.js"></script>
-<script src="audio.js"></script>
-<script src="stage3d.js"></script>
-<script src="game.js"></script>
+<script src="js/draw3d/core.js"></script>
+<script src="js/draw3d/materials.js"></script>
+<script src="js/draw3d/models.js"></script>
+<script src="js/draw3d/ground.js"></script>
+<script src="js/draw3d/hurdles.js"></script>
+<script src="js/draw3d/items.js"></script>
+<script src="js/draw3d/hero.js"></script>
+<script src="js/draw3d/reaper.js"></script>
+<script src="js/draw3d/quality.js"></script>
+<script src="js/draw3d/stage.js"></script>
+<!-- 進行と入力 -->
+<script src="js/game/config.js"></script>
+<script src="js/game/view.js"></script>
+<script src="js/game/record.js"></script>
+<script src="js/game/state.js"></script>
+<script src="js/game/input.js"></script>
+<script src="js/game/update.js"></script>
+<script src="js/game/pose.js"></script>
+<!-- 2Dの描画 -->
+<script src="js/draw2d/sky.js"></script>
+<script src="js/draw2d/reaper.js"></script>
+<script src="js/draw2d/floor.js"></script>
+<script src="js/draw2d/props.js"></script>
+<script src="js/draw2d/figure.js"></script>
+<script src="js/draw2d/hero.js"></script>
+<script src="js/draw2d/effects.js"></script>
+<script src="js/draw2d/icons.js"></script>
+<script src="js/draw2d/menu.js"></script>
+<script src="js/draw2d/ui.js"></script>
+<script src="js/draw3d/scene.js"></script>
+<!-- 起動（最後） -->
+<script src="js/game/main.js"></script>
 <script>
   // 3d.html?fps で1秒あたりの描画回数を表示
   if (new URLSearchParams(location.search).has('fps')) {
@@ -29,7 +61,7 @@
     let n = 0, t0 = performance.now();
     requestAnimationFrame(function f(t) {
       n++;
-      if (t - t0 >= 500) { el.textContent = Math.round(n * 1000 / (t - t0)) + ' fps' + (STAGE3D.ready ? '' : ' (2D)'); n = 0; t0 = t; }
+      if (t - t0 >= 500) { el.textContent = Math.round(n * 1000 / (t - t0)) + ' fps' + (!STAGE3D.ready ? ' (2D)' : STAGE3D.quality < 1 ? ' 解像度' + STAGE3D.quality * 100 + '%' : ''); n = 0; t0 = t; }
       requestAnimationFrame(f);
     });
   }

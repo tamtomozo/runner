@@ -4,7 +4,7 @@
 # 出力: models/stage.js（ゲームが読む）、models/stage.blend（Blender で開いて見る用）
 #
 # 1マス = 1m（主人公だけは px）。x = 進む向き、y = 奥、z = 上。原点はマスの中心の床面。
-# 材質は名前でゲーム側（stage3d.js）と対応する: stone = 光を受ける、glow = 自分で光る、liquid = 血の沼、
+# 材質は名前でゲーム側（js/draw3d/materials.js の matFor）と対応する: stone = 光を受ける、glow = 自分で光る、liquid = 血の沼、
 # portal = 終点の門の中
 import base64, math, os, random, tempfile
 import bpy, bmesh
@@ -759,7 +759,7 @@ def crypt():
 
 
 # ---- 主人公。単位は px（2D版の figure() と同じ寸法）。x = 前、-y = 見ている側、z = 上 ----
-# 関節ごとに別の部品にし、原点を付け根の関節に置く。腕と脚は下向きに作る。動きは stage3d.js が付ける
+# 関節ごとに別の部品にし、原点を付け根の関節に置く。腕と脚は下向きに作る。動きは js/draw3d/hero.js が付ける
 JERSEY, SHORTS, SKIN, SHOE = '#3CA36B', '#2A3759', '#F6DCC4', '#EA2B3F'
 HELMET, HELMET_D, PADC, STRAP, TOWEL = '#F5CD42', '#B98C14', '#FF7838', '#1B2030', '#4A90D9'
 
