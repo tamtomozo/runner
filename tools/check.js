@@ -1,5 +1,6 @@
 // コースの検証: node tools/check.js
-// 「押しっぱなし」「普通（小技なし・転倒なし）」「着地加速なし」「ほぼ最速」の4通りで完走タイム（実際の秒）を出す
+// 「押しっぱなし」「普通（小技なし・転倒なし）」「着地加速なし」「ほぼ最速」と、普通・ほぼ最速で魂も狙ったときの完走タイム（実際の秒）を出す
+// 記録は残り時間（rem）なので、魂の置き場所を変えたら「+ souls」の行を見る。normal + souls が near best（魂なし）に勝つなら、魂が得すぎる
 const S = require('../js/sim.js');
 const { C, course } = S;
 const HOLD = 10; // 1手 = 10ステップ
@@ -13,14 +14,15 @@ function hold() {
   return { time: s.finish, trainT: s.trainT, rem: s.finishRem, ev: n };
 }
 
-function beam(width, ban = []) {   // ban: 起こしてはいけない出来事
+function beam(width, ban = [], want = 0) {   // ban: 起こしてはいけない出来事  want: 魂1個を何タイル先にいるのと同じとみなすか（0 なら時間だけ）
+  const val = q => q.s.x + q.s.vx * 0.3 + q.s.souls.length * want;
   const acts = [];
   for (const dz of [0, 1, -1]) for (const j of [0, 1]) acts.push({ dz, j });
   let front = [{ s: S.newState(), j: 0, p: null, a: null }];
   for (let n = 0; n < 2000; n++) {
     const next = new Map(); let best = null;
-    for (const node of front) for (const a of acts) {
-      const s = S.clone(node.s); let bad = false;
+    for (const node of front) { const from = node.s; node.s = null; for (const a of acts) {   // 使い終わった状態は捨てる（メモリの節約）。道筋は p と a でたどる
+      const s = S.clone(from); let bad = false;
       for (let k = 0; k < HOLD; k++) {
         const ev = [];
         S.step(s, { dx: 1, dz: a.dz, jump: !!a.j, press: k === 0 && a.j && !node.j }, ev);
@@ -29,16 +31,18 @@ function beam(width, ban = []) {   // ban: 起こしてはいけない出来事
       }
       if (bad) continue;
       const nn = { s, j: a.j, p: node, a };
-      if (s.finish) { if (!best || s.finish < best.s.finish) best = nn; continue; }
-      const key = [Math.round(s.x * 4), Math.round(s.z * 2), Math.round(s.y * 3), Math.round(s.vx), s.vy > 0, a.j, s.board].join();
+      if (s.finish) { if (!best || (want ? s.finishRem > best.s.finishRem : s.finish < best.s.finish)) best = nn; continue; }
+      const key = [Math.round(s.x * 4), Math.round(s.z * 2), Math.round(s.y * 3), Math.round(s.vx), s.vy > 0, a.j, s.board, want ? s.souls.join('/') : ''].join();
       const o = next.get(key);
       if (!o || o.s.x < s.x) next.set(key, nn);
-    }
+    } }
     if (best) {
       const path = []; for (let q = best; q.p; q = q.p) path.unshift(q.a);
       return { time: best.s.finish, rem: best.s.finishRem, hits: best.s.hit.length, sliced: best.s.sliced.length, souls: best.s.souls.length, boards: best.s.got.length, path };
     }
-    front = [...next.values()].sort((a, b) => (b.s.x + b.s.vx * 0.3) - (a.s.x + a.s.vx * 0.3)).slice(0, width);
+    // 速い順に残す。速い列が行き止まりでも途切れないように、どの列も少しは残す
+    const rank = [0, 0, 0, 0];
+    front = [...next.values()].sort((a, b) => val(b) - val(a)).filter((q, i) => rank[S.rowOf(q.s.z)]++ < width / 5 || i < width);
   }
   return null;
 }
@@ -46,7 +50,7 @@ function beam(width, ban = []) {   // ban: 起こしてはいけない出来事
 module.exports = { beam, HOLD };
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 if (!isMainThread && workerData && workerData.check) {
-  const r = beam(150, workerData.ban);
+  const r = beam(150, workerData.ban, workerData.want);
   parentPort.postMessage(r && { time: r.time, rem: r.rem, hits: r.hits, sliced: r.sliced, souls: r.souls, boards: r.boards });
 } else if (require.main === module) {
   console.log('length', course.length, 'stations', course.stations.join(' '), 'limit', (C.LIMIT / C.PACE).toFixed(2));
@@ -120,8 +124,13 @@ if (!isMainThread && workerData && workerData.check) {
     console.log('soul freeze at', col, ev.join(','), 'trainDelta', (S.trainX(s.trainT) - tr0).toFixed(3), 'trainTDelta', (s.trainT - t0).toFixed(3), 'heroMoved', (s.x - x0).toFixed(2), 'freezeLeft', (s.freeze / C.PACE).toFixed(2) + 's');
   }
   const h = hold(); console.log('hold right ', (h.time / C.PACE).toFixed(2), 'rem', (h.rem / C.PACE).toFixed(2), JSON.stringify(h.ev));
-  for (const [name, ban] of [['normal     ', ['hop', 'boost', 'board', 'soul', 'glide', 'hit', 'fall']], ['no hop     ', ['hop']], ['near best  ', []]]) {
-    new Worker(__filename, { workerData: { check: true, ban } })
-      .on('message', r => console.log(name, r ? (r.time / C.PACE).toFixed(2) + 's rem ' + (r.rem / C.PACE).toFixed(2) + 's hits ' + r.hits + ' sliced ' + r.sliced + ' souls ' + r.souls + ' boards ' + r.boards : 'UNFINISHED'));
-  }
+  const plain = ['hop', 'boost', 'board', 'glide', 'hit', 'fall'];
+  const jobs = [['normal           ', [...plain, 'soul']], ['normal + souls   ', plain, 25], ['no hop           ', ['hop']], ['near best        ', ['soul']], ['near best + souls', [], 25]];
+  const next = () => {
+    const job = jobs.shift(); if (!job) return;
+    const [name, ban, want] = job;
+    new Worker(__filename, { workerData: { check: true, ban, want } })
+      .on('message', r => { console.log(name, r ? (r.time / C.PACE).toFixed(2) + 's rem ' + (r.rem / C.PACE).toFixed(2) + 's hits ' + r.hits + ' sliced ' + r.sliced + ' souls ' + r.souls + ' boards ' + r.boards : 'UNFINISHED'); next(); });
+  };
+  for (let k = 0; k < 3; k++) next();   // メモリの少ないパソコンでも落ちないよう、同時に走らせるのは3本まで
 }
