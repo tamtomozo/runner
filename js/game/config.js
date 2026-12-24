@@ -41,7 +41,8 @@ window.RUN = { G: {}, V: {} };
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   const COUNT_STEP = 0.7;   // スタートカウントダウン 1拍の実時間（秒）
+  const SPLIT_SHOW = 1.6;   // 駅で自己ベストとの差を出しておく実時間（秒）
   const BTN = 68, DEAD = 10, REACH = 20;
 
-  Object.assign(RUN, { D, TOP, S, SH, RISE, lerp, COL, calm, STOP, BTN, clamp, REACH, DEAD, COUNT_STEP, mix, F, SX, SY, FONT });
+  Object.assign(RUN, { D, TOP, S, SH, RISE, lerp, COL, calm, STOP, BTN, clamp, REACH, DEAD, COUNT_STEP, SPLIT_SHOW, mix, F, SX, SY, FONT });
 })(window.RUN);

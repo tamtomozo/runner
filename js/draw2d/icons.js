@@ -68,6 +68,13 @@
   function digits(t, x, y, size, c) {
     g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText((t / C.PACE).toFixed(2), x, y);
   }
+  // 自己ベストとの差。残り時間が多ければ青緑の +、少なければ赤の −
+  const gainCol = d => { const v = Math.round(d / C.PACE * 100); return v > 0 ? COL.soul : v < 0 ? '#FF5A70' : COL.bone; };
+  function gain(d, x, y, size) {
+    const v = Math.round(d / C.PACE * 100) / 100;
+    g.fillStyle = gainCol(d); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`;
+    g.fillText((v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(2), x, y);
+  }
 
-  Object.assign(RUN, { eye, trash, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
+  Object.assign(RUN, { gain, gainCol, eye, trash, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
 })(window.RUN);

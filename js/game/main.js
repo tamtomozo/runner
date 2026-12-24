@@ -21,6 +21,7 @@
     G.shake = Math.max(0, G.shake - dt * 4);
     G.freezeFlash = Math.max(0, G.freezeFlash - dt * 2.5);
     G.goFlash = Math.max(0, G.goFlash - dt / C.PACE);
+    if (G.split && (G.split.t += dt / C.PACE) > RUN.SPLIT_SHOW) G.split = null;
     G.phase += v * dt * 1.55;
 
     const wob = G.shake && !calm.matches, qx = wob ? Math.sin(G.clock * 90) * 7 * G.shake : 0, qy = wob ? Math.cos(G.clock * 70) * 5 * G.shake : 0;

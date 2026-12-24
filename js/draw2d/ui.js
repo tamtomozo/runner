@@ -4,13 +4,21 @@
   const { C, course } = SIM;
   const G = RUN.G, V = RUN.V, {
     COL, clamp, lerp, FONT, D, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, trainClock, isFrozen, trainPos, remTime,
-    stick, taps, drawSoulIcon, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits, drawMenu,
+    stick, taps, drawSoulIcon, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits, gain, gainCol, SPLIT_SHOW, drawMenu,
   } = RUN;
 
   function drawMap() {
     const y = V.fy + Math.min(56, (V.H - V.fy) * 0.46), x0 = 50, x1 = V.W - 50, at = x => lerp(x0, x1, clamp(x / course.length, 0, 1));
     line('#3B3052', 7, [[x0, y], [x1, y]]);
     line(COL.bone, 7, [[x0, y], [at(G.s.x), y]]);
+    // 結果では、走り終えた区間を自己ベストとの勝ち負けで塗り分け、差を出す
+    if (G.gains && (G.mode === 'goal' || G.mode === 'fail')) {
+      const ends = [0].concat(course.stations, course.length), q = clamp(V.u, 1, 1.5);
+      G.gains.forEach((d, k) => {
+        line(gainCol(d), 7, [[at(ends[k]), y], [at(ends[k + 1]), y]]);
+        gain(d, (at(ends[k]) + at(ends[k + 1])) / 2, y - 11 - 6 * q, 19 * q);
+      });
+    }
     course.stations.concat(course.length).forEach((x, i) => {
       const R = i === course.stations.length ? 12 : 8, px = at(x);
       disc(COL.bone, px, y, R); disc(G.s.x >= x ? COL.soul : COL.band, px, y, R - 3.5);
@@ -56,6 +64,17 @@
         rr(COL.ink, -(bw - 20) / 2, bh / 2 + 5, bw - 20, 8, 4);
         rr(COL.soul, -(bw - 24) / 2, bh / 2 + 6.5, gw, 5, 3);
       }
+      g.restore();
+    }
+
+    // ---- 駅を通ったとき: 自己ベストの同じ駅との、残り時間の差 ----
+    if (G.split && G.mode === 'run') {
+      const q = G.touch ? clamp(V.u * 0.85, 0.9, 1.35) : 1, t = G.split.t;
+      const sc = calm.matches ? 1 : lerp(1.35, 1, Math.min(1, t * 6));
+      g.save(); g.translate(V.W / 2, 100 * q); g.scale(q * sc, q * sc);
+      g.globalAlpha = clamp((SPLIT_SHOW - t) * 4, 0, 1);
+      rr(gainCol(G.split.d), -77, -25, 154, 50, 17); rr('#140F24', -74, -22, 148, 44, 14);
+      gain(G.split.d, 0, 1, 33);
       g.restore();
     }
 

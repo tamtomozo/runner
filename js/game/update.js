@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C, course, cell, rowOf, step } = SIM;
-  const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, trainClock, finish, burst, read } = RUN;
+  const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, trainClock, finish, fail, passStation, burst, read } = RUN;
 
   // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
   function tumbled(was) {
@@ -103,6 +103,7 @@
       if (e === 'ditch') G.loose = { x: G.s.x, y: 0, z: G.s.z, vx: G.s.vx * 0.7, vy: 0, a: 0, va: 0, t: 1 };
       if (e === 'pad') { triggerAct('pad', 0.18); burst(10, COL.padGlow); dust(5, COL.padGlow); }
       if (e === 'fall') G.shake = 0.5;
+      if (e === 'station') passStation();
       if (e === 'goal') { burst(26, COL.soul); burst(26, COL.blood); finish(); }
     }
     // 血の沼のしぶき（骨ボード滑走中）
@@ -117,7 +118,7 @@
     if (G.s.reap > 0 && G.tick % 9 === 0 && !G.s.fall) {
       G.parts.push({ x: G.s.x + 0.15, y: G.s.y + 0.65, z: G.s.z, vx: G.s.vx * 0.2 - 1, vy: 2 + Math.random() * 3, t: 0.35, c: G.tick % 18 === 0 ? COL.blood : COL.soul });
     }
-    if (G.mode === 'run' && G.s.trainT >= C.LIMIT) { G.mode = 'fail'; G.endT = 0; SND.play('fail'); }
+    if (G.mode === 'run' && G.s.trainT >= C.LIMIT) { fail(); SND.play('fail'); }
   }
 
   Object.assign(RUN, { update });

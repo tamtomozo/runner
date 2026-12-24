@@ -16,6 +16,7 @@
 | 出来事ごとの音と演出（火花、揺れなど） | `js/game/update.js` |
 | 主人公の姿勢（2D版と3D版で共通） | `js/game/pose.js` |
 | 自己ベスト、ゴースト | `js/game/record.js` |
+| 駅ごと、区間ごとの自己ベストとの差 | 計算は `js/game/state.js` の `passStation` と `segmentGains`、表示は `js/draw2d/ui.js` |
 | 残り時間、地図、結果の表示 | `js/draw2d/ui.js`、オプションは `menu.js`、図記号は `icons.js` |
 | 2D版の絵 | `js/draw2d/` の `sky` `reaper` `floor` `props` `figure` |
 | 3D版の材質、光り方 | `js/draw3d/materials.js` |
