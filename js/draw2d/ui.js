@@ -4,7 +4,7 @@
   const { C, course } = SIM;
   const G = RUN.G, V = RUN.V, {
     COL, clamp, lerp, FONT, D, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, trainClock, isFrozen, trainPos, remTime,
-    stick, taps, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits, gain, gainCol, SPLIT_SHOW, doomed, X, Y, drawSpoils, portrait, drawMenu,
+    stick, taps, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits, gain, gainCol, SPLIT_SHOW, doomed, X, Y, portrait, drawMenu,
   } = RUN;
 
   function drawMap() {
@@ -37,11 +37,11 @@
     const top = V.fy - 4 * D, beat = Math.floor(G.clock * 2) % 2 === 0;
     const cx = G.mode === 'goal' || G.mode === 'fail' ? V.W - 180 : V.W / 2;
 
-    // ---- 死神が近いほど、左の端が死神の色に染まる ----
+    // ---- 死神が近いほど、左の端が赤く染まる ----
     if (G.mode === 'run' && !isFrozen()) {
       const a = clamp(1 - remTime() / C.PACE / 2.5, 0, 1) * 0.6, w = V.W * 0.3;
       if (a > 0.01) {
-        const c = g.createLinearGradient(0, 0, w, 0); c.addColorStop(0, COL.tiers[G.tier]); c.addColorStop(1, COL.tiers[G.tier] + '00');
+        const c = g.createLinearGradient(0, 0, w, 0); c.addColorStop(0, COL.blood); c.addColorStop(1, COL.blood + '00');
         g.globalAlpha = a * (calm.matches ? 0.85 : 0.8 + 0.2 * Math.sin(G.clock * 7)); g.fillStyle = c; g.fillRect(0, 0, w, V.fy); g.globalAlpha = 1;
       }
     }
@@ -61,7 +61,7 @@
       rr(borderC, -bw / 2 - 3, -bh / 2 - 3, bw + 6, bh + 6, 17);
       rr(frozen ? '#102430' : '#140F24', -bw / 2, -bh / 2, bw, bh, 14);
       // 左アイコン（死神の顔：停止中は蒼白）
-      portrait(-bw / 2 + 27, 0, 0.56, frozen ? COL.soul : COL.tiers[G.tier]);
+      portrait(-bw / 2 + 27, 0, 0.56, frozen ? COL.soul : COL.blood);
       // 差の秒数
       const numC = frozen ? COL.soul : urgent ? (beat ? COL.blood : '#FF8596') : COL.bone;
       digits(rem, 16, 1, 31, numC);
@@ -80,7 +80,7 @@
     if (doomed()) {
       const left = G.reaper.left / C.PACE, n = Math.ceil(left), p = n - left, sc = calm.matches ? 1 : lerp(1.6, 1, Math.min(1, p * 5)), c = isFrozen() ? COL.soul : n === 1 ? '#FF5A70' : COL.bone;
       g.save(); g.translate(X(G.s.x, G.s.z) + 6, Math.max(top - 40, Y(G.s.z, G.s.y) - 150)); g.scale(sc, sc);
-      disc(COL.ink, 0, 0, 37); g.strokeStyle = isFrozen() ? COL.soul : COL.tiers[G.tier]; g.lineWidth = 6; g.lineCap = 'round';
+      disc(COL.ink, 0, 0, 37); g.strokeStyle = isFrozen() ? COL.soul : COL.blood; g.lineWidth = 6; g.lineCap = 'round';
       g.beginPath(); g.arc(0, 0, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left / (C.GRACE / C.PACE)); g.stroke();
       g.font = `700 50px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c; g.fillText(n, 0, 2);
       g.restore();
@@ -158,7 +158,6 @@
         if (G.result.isBest) { digits(G.result.trainT, cx + 20, y + 50, 72, COL.soul); crown(cx - 108, y + 48, COL.blood); }
         else { digits(G.result.trainT, cx - 52, y + 50, 72, COL.bone); crown(cx + 98, y + 30, COL.boneShade); digits(C.LIMIT - G.result.old, cx + 98, y + 62, 30, COL.boneShade); }
       }
-      if (goal) drawSpoils(cx, y - 12);
       const by = y + h - 42;
       retryIcon(cx - 92, by, 17, COL.bone); jumpKey(cx + 30, by, beat);
     }

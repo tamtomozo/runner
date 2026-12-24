@@ -11,11 +11,24 @@
     // フードと骸骨
     disc(COL.ink, x, y - 2, 8.5);
     disc(COL.bone, x + 1.5, y - 2, 5);
-    disc(isFrozen() ? COL.soul : COL.tiers[G.tier], x + 3.2, y - 2.5, 2);
+    disc(isFrozen() ? COL.soul : COL.blood, x + 3.2, y - 2.5, 2);
     // ミニ大鎌
     line(COL.boneShade, 2, [[x - 6, y + 7], [x + 9, y - 10]]);
     g.strokeStyle = isFrozen() ? COL.soul : COL.metal; g.lineWidth = 2.5;
     g.beginPath(); g.moveTo(x + 9, y - 10); g.quadraticCurveTo(x + 17, y - 6, x + 14, y + 4); g.stroke();
+  }
+
+  // 死神の顔
+  function portrait(x, y, s, col) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    const hood = [-31, 27, -27, -12, -9, -31, 13, -29, 28, -9, 27, 25, 9, 32, -14, 32];
+    poly('#33264F', ...hood);
+    line(col, 2.5, [...Array(9).keys()].map(i => [hood[i % 8 * 2], hood[i % 8 * 2 + 1]]), 0.8);
+    disc(COL.ink, 4, 3, 19);
+    disc(COL.bone, 7, 0, 13); poly(COL.bone, -1, 7, 17, 7, 14, 19, 2, 19);
+    for (const o of [4, 9, 13]) line(COL.ink, 1.6, [[o - 1, 13], [o - 1, 19]]);
+    for (const o of [2, 13]) { disc(COL.ink, o, 0, 4.6); disc(col, o + 0.6, 0, 3); }
+    g.restore();
   }
 
   // ---- 図記号 UI（ゴシック・ダーク調） ----
@@ -76,5 +89,5 @@
     g.fillText((v > 0 ? '−' : v < 0 ? '+' : '±') + Math.abs(v).toFixed(2), x, y);
   }
 
-  Object.assign(RUN, { gain, gainCol, eye, trash, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
+  Object.assign(RUN, { gain, gainCol, eye, trash, trainIcon, portrait, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
 })(window.RUN);

@@ -27,7 +27,6 @@ window.RUN = { G: {}, V: {} };
     padGear: '#FF7838', padStrap: '#242A3B', goggle: '#8BE8FF',
     metal: '#E2ECF7', metalShade: '#7B8A9E',
     hero: '#EA2B3F',
-    tiers: ['#E0243C', '#B66BFF', '#FF9A3C', '#F4EDE1'],   // 死神の段ごとの目と衣の光
   };
   const FONT = 'Georgia,"Times New Roman","Palatino Linotype",serif';
   const D = 77, SH = 24, S = Math.hypot(D, SH), RISE = 54;   // 1タイルの奥行・ずれ・横・高さ (px)
@@ -44,8 +43,7 @@ window.RUN = { G: {}, V: {} };
   const COUNT_STEP = 0.7;   // スタートカウントダウン 1拍の実時間（秒）
   const SPLIT_SHOW = 1.6;   // 駅で自己ベストとの差を出しておく実時間（秒）
   const STRIKE = 0.1;       // カウントダウンが 0 になってから、死神が鎌を振り下ろすまでの実時間（秒）
-  const SPOILS = { AT: 0.9, EACH: 1.5 };   // 鎌を受け取る場面: 力こぶから始まるまでと、1本ごとの実時間（秒）
   const BTN = 68, DEAD = 10, REACH = 20;
 
-  Object.assign(RUN, { D, TOP, S, SH, RISE, lerp, COL, calm, STOP, BTN, clamp, REACH, DEAD, COUNT_STEP, SPLIT_SHOW, SPOILS, STRIKE, mix, F, SX, SY, FONT });
+  Object.assign(RUN, { D, TOP, S, SH, RISE, lerp, COL, calm, STOP, BTN, clamp, REACH, DEAD, COUNT_STEP, SPLIT_SHOW, STRIKE, mix, F, SX, SY, FONT });
 })(window.RUN);

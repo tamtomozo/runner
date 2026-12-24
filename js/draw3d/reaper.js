@@ -1,17 +1,15 @@
 // 死神
 (function (S3) {
   'use strict';
-  const V = S3.V, { reap, SOUL, C3, PAD, put, M, M2, M3, col, at, disc, tint } = S3;
+  const V = S3.V, { reap, SOUL, BLOOD, PAD, put, M, M2, M3, col, at, disc, tint } = S3;
 
   const RFLAT = 0.6;             // 奥行きのつぶし方
-
-  const tierC = {}, colorOf = c => tierC[c] || (tierC[c] = C3(c));   // 段ごとの光の色
 
   // ---- 死神。鎌の先端の画面上の位置が、2D版の到達ラインと一致する ----
   function layReaper(o) {
     const { nose, frozen, t, z: RZ } = o.reaper, px = (nose - o.cam) * V.P.S + RZ * V.P.SH;
     if (px < -120 || px - 400 > V.W + 120) return;
-    const glowC = frozen ? SOUL : colorOf(o.reaper.color), beat = o.calm ? 0.85 : 0.75 + 0.25 * Math.sin(t * 6.5);
+    const glowC = frozen ? SOUL : BLOOD, beat = o.calm ? 0.85 : 0.75 + 0.25 * Math.sin(t * 6.5);
     const x = nose + 0.5 * RFLAT * V.P.SH / V.P.S, y = 0.08 + (o.calm ? 0 : Math.sin(t * 3.4) * 0.1);
     reap.t.value = o.calm ? 0 : t % 1000; reap.rim.value.copy(glowC); reap.ice.value = frozen ? 1 : 0;
     const base = () => M.makeTranslation(x, y, -RZ).multiply(M2.makeScale(1, 1, RFLAT));

@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C, course, cell, rowOf, step, hunt } = SIM;
-  const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, trainClock, finish, fail, passStation, burst, SPOILS, STRIKE, read } = RUN;
+  const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, trainClock, finish, fail, passStation, burst, STRIKE, read } = RUN;
 
   // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
   function tumbled(was) {
@@ -45,7 +45,7 @@
       const was = raceT(), wasTr = trainClock(), wasEnd = G.endT / C.PACE; G.endT += C.DT;
       if (G.mode === 'fail' && wasEnd < STRIKE && G.endT / C.PACE >= STRIKE) {   // 大鎌が振り下ろされる
         SND.play('scythe'); SND.play('fail'); G.shake = 0.9; if (!G.s.fall) G.s.stun = C.STUN;
-        G.slashes.push({ x: G.s.x, y: G.s.y + 0.5, z: G.s.z, t: 0 }); burst(16, COL.tiers[G.tier]); burst(8, COL.bone);
+        G.slashes.push({ x: G.s.x, y: G.s.y + 0.5, z: G.s.z, t: 0 }); burst(16, COL.blood); burst(8, COL.bone);
       }
       if (G.mode === 'goal') {
         const passed = t => was < t && raceT() >= t;
@@ -64,12 +64,7 @@
           if (Math.floor(G.s.t * 120) % 14 === 0) dust(2, COL.boneShade);
         } else if (G.mode === 'goal') {
           if (G.wasBrake) { G.wasBrake = false; triggerAct('winIn', 0.10); }
-          const w = G.winT; G.winT += C.DT / C.PACE;
-          G.result.fresh.forEach((k, i) => {   // 鎌が落ちてくる瞬間と、次の死神が姿を見せる瞬間
-            const at = SPOILS.AT + i * SPOILS.EACH, passed = t => w < t && G.winT >= t;
-            if (passed(at + 0.2)) { SND.play('scythe'); G.shake = 0.5; }
-            if (passed(at + 0.5)) SND.play(k + 1 < C.TIERS.length ? 'reveal' : 'go');
-          });
+          G.winT += C.DT / C.PACE;
           if (!G.winBurst && G.winT >= 0.10) {
             G.winBurst = true;
             G.hops.push({ x: G.s.x, z: G.s.z, t: 0, n: 6 });

@@ -74,7 +74,7 @@
         mode: G.mode, count: G.countNum, winT: G.winT, paused: G.paused, touch: G.touch, ghostOn: G.ghostOn, menu: G.menu, armed: !!armed(), hasGhost: !!(G.best && G.best.rec), ghostTime: G.best && G.best.ghost,
         x: G.s.x, y: G.s.y, z: G.s.z, vx: G.s.vx, t: G.s.t, trainT: G.s.trainT, rem: remTime(), freeze: G.s.freeze, frozen: isFrozen(),
         souls: G.s.souls.length, board: G.s.board, glide: G.s.glide, glideT: G.s.glideT, reap: G.s.reap, swing: G.s.swing,
-        sliced: G.s.sliced.length, tier: G.tier, reaper: G.reaper, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
+        sliced: G.s.sliced.length, reaper: G.reaper, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
         ghost: ghostAt(), train: trainPos(trainClock()),
       };
     },

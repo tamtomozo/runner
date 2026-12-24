@@ -1,7 +1,7 @@
 // ゲームの状態（RUN.G）と、始める・終える・時間の計算
 (function (RUN) {
   'use strict';
-  const { C, course, newState, reaperX, reaperV, reaperLead } = SIM;
+  const { C, course, newState, newReaper, reaperX, reaperV, reaperLead } = SIM;
   const G = RUN.G, { COL, calm, STOP, STRIKE, lerp, camTarget, save } = RUN;
 
   Object.assign(G, {
@@ -22,20 +22,11 @@
     loose: null, parts: [], hops: [], slashes: [], scarf: [],        // 失った骨ボード、火花、波紋、斬撃、首のタオル
     // 主人公の予備動作・切り替わり動作（物理入力は遅らせず、短くキレのある補間と伸縮で表現）
     act: { type: '', t: 0, dur: 0 }, anim: null, zMove: 0, wasBrake: false,
-    tier: 0,             // 追ってくる死神の段（SIM.C.TIERS の番号）
     reaper: null,        // 追ってくる死神の進み方（SIM.newReaper）
     caught: 0,           // 刈られた位置
     close: 0,            // 死神の踏み込み（0 奥の道 → 1 主人公のすぐ後ろ）
     menu: null,          // オプションを開いているときだけ { sel, armed }
   });
-  // ---- 死神の段。いつも、まだ振り切っていないいちばん遅い死神が相手になる ----
-  // beaten のない古い記録は、その速さで振り切れたはずの段まで済んだことにする
-  if (G.best && G.best.beaten === undefined) G.best.beaten = C.TIERS.filter((t, k) => !k || C.LIMIT - G.best.rem < t).length;
-  function meetReaper() {
-    G.tier = Math.min(C.TIERS.length - 1, G.best ? G.best.beaten : 0);
-    G.reaper = SIM.newReaper(C.TIERS[G.tier]);
-  }
-  meetReaper();
 
   function resetAnim() {
     G.act = { type: '', t: 0, dur: 0 }; G.zMove = 0; G.wasBrake = false;
@@ -48,8 +39,7 @@
   }
 
   function reset() {
-    meetReaper();
-    G.mode = 'ready'; G.s = newState(); G.rec = []; G.tick = 0; G.endT = 0;
+    G.mode = 'ready'; G.s = newState(); G.reaper = newReaper(); G.rec = []; G.tick = 0; G.endT = 0;
     G.countT = 0; G.countNum = 0; G.goFlash = 0; G.winT = 0; G.winBurst = false;
     G.splits = []; G.split = null; G.gains = null;
     G.press = false; G.result = null; G.loose = null; G.parts = []; G.hops = []; G.slashes = []; G.scarf = [];
@@ -100,10 +90,8 @@
     const old = G.best ? G.best.rem : null, isBest = old === null || G.s.finishRem > old;
     const ghost = G.best && G.best.rec ? G.best.ghost : null;
     const leadG = ghost === null || G.s.finishRem > (G.best.ghostRem === undefined ? -Infinity : G.best.ghostRem);
-    G.result = { time: G.s.finish, rem: G.s.finishRem, trainT: C.LIMIT - G.s.finishRem, freeze: G.s.freeze, old, isBest, ghost, fresh: [] };   // fresh: この走りで初めて振り切った段
-    const beaten = G.best ? G.best.beaten : 0, won = Math.max(beaten, G.tier + 1);
-    if (won > beaten) G.result.fresh.push(G.tier);
-    if (isBest || leadG || won > beaten) {
+    G.result = { time: G.s.finish, rem: G.s.finishRem, trainT: C.LIMIT - G.s.finishRem, freeze: G.s.freeze, old, isBest, ghost };
+    if (isBest || leadG) {
       G.best = {
         rem: isBest ? G.s.finishRem : old,
         time: isBest ? G.s.finish : G.best.time,
@@ -111,7 +99,6 @@
         rec: leadG ? G.rec : G.best.rec,
         ghost: leadG ? G.s.finish : ghost,
         ghostRem: leadG ? G.s.finishRem : G.best.ghostRem,
-        beaten: won,
       };
       save();
     }

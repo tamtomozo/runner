@@ -5,7 +5,7 @@
 
   // ---- 奥を追走する巨大な死神（マントを翻して浮遊追走） ----
   function drawTrain() {
-    const tr = trainClock(), frozen = isFrozen(), tierC = COL.tiers[G.tier];
+    const tr = trainClock(), frozen = isFrozen();
     const nose = trainPos(tr), z = trainZ(), y0 = Y(z);
     // 死神が滑走する冥界の境界線（微かな霊気の軌跡）
     if (G.close <= 0.02) line(COL.soulDeep, 5, [[0, y0 + 2], [V.W, y0 + 2]], frozen ? 0.6 : 0.25);
@@ -32,7 +32,7 @@
     // 地面に落ちる巨大な暗黒の影＆霊光
     g.globalAlpha = 0.45; g.fillStyle = COL.ink;
     g.beginPath(); g.ellipse(bx - 42, y0 - 2, 130, 14, 0, 0, 7); g.fill();
-    g.globalAlpha = (frozen ? 0.34 : 0.2) * pulse; g.fillStyle = frozen ? COL.soul : tierC;
+    g.globalAlpha = (frozen ? 0.34 : 0.2) * pulse; g.fillStyle = frozen ? COL.soul : COL.blood;
     g.beginPath(); g.ellipse(bx - 16, y0 - 6, 95, 11, 0, 0, 7); g.fill();
     g.globalAlpha = 1;
 
@@ -54,7 +54,7 @@
     ];
     // マントの蒼白い外光縁取り
     g.save();
-    g.strokeStyle = frozen ? COL.soul : tierC; g.lineWidth = 4; g.globalAlpha = 0.55; g.lineJoin = 'round';
+    g.strokeStyle = frozen ? COL.soul : COL.blood; g.lineWidth = 4; g.globalAlpha = 0.55; g.lineJoin = 'round';
     g.beginPath();
     for (let i = 0; i < cloakOuter.length; i += 2) i ? g.lineTo(cloakOuter[i], cloakOuter[i + 1]) : g.moveTo(cloakOuter[i], cloakOuter[i + 1]);
     g.closePath(); g.stroke();
@@ -91,7 +91,7 @@
       g.closePath();
       g.fill(); g.stroke();
       // 刃先の血紅／蒼白の光
-      g.strokeStyle = frozen ? COL.white : tierC; g.lineWidth = 3;
+      g.strokeStyle = frozen ? COL.white : COL.blood; g.lineWidth = 3;
       g.beginPath(); g.moveTo(40, -54); g.quadraticCurveTo(77, -45, 69, 25); g.stroke();
       g.restore();
     }
@@ -122,7 +122,7 @@
     line(COL.ink, 2, [[hx + 15, hy + 10], [hx + 15, hy + 17]]);
     // 眼窩と燃える瞳（通常：血紅＋白芯／魂停止中：凍てつくシアン）
     disc(COL.ink, hx + 15, hy - 3, 5.5);
-    const eyeC = frozen ? COL.soul : tierC;
+    const eyeC = frozen ? COL.soul : COL.blood;
     g.globalAlpha = 0.4 * pulse; disc(eyeC, hx + 15, hy - 3, 11); g.globalAlpha = 1;
     disc(eyeC, hx + 15.5, hy - 3.2, 4.2);
     disc(COL.white, hx + 16, hy - 3.5, 1.8);
