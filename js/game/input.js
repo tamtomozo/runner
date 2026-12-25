@@ -30,6 +30,7 @@
     SND.unlock();
     const x = e.clientX, y = e.clientY, fromRight = innerWidth - x;
     if (e.pointerType !== 'mouse') G.touch = true;
+    if (G.mode === 'intro') return down('j');
     const corner = G.touch ? BTN : BTN / V.u;
     if (fromRight < corner && y < corner) return SND.toggle();
     if (isWaiting() && x < corner && y < corner) return down('O');
@@ -80,6 +81,7 @@
   const choose = n => SND.play(pick(n) ? 'jump' : 'ditch');
   const change = n => { if (cast(n)) SND.play('board'); };   // 主人公を替える
   function down(k) {
+    if (G.mode === 'intro') return RUN.nextIntro();
     if (k === 'X' && !G.menu) { if (isWaiting() || (G.mode === 'goal' || G.mode === 'fail') && settled()) { G.paused = false; openMap(); } return; }
     if (k === 'O' || k === 'X') { if (G.menu) G.menu = null; else if (isWaiting()) { reset(); G.paused = false; G.menu = { sel: 0, armed: 0 }; } return; }   // 閉じると、3 から数え直す
     if (G.menu) {

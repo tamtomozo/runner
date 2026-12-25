@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C, course, cell, rowOf, step } = SIM;
-  const G = RUN.G, { COL, STOP, calm, clamp, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, isPowered, toMiddle, lastSecs, endShow, openMap, SHOW, WIN_SHOW, read } = RUN;
+  const G = RUN.G, { COL, STOP, calm, clamp, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, isPowered, toMiddle, lastSecs, endShow, openMap, SHOW, INTRO, WIN_SHOW, nextIntro, in3d, read } = RUN;
 
   // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
   function tumbled(was) {
@@ -17,6 +17,13 @@
     const LAID = C.STUN * (1 - RUN.SLAM) * 0.97;   // 背中が地面に着いた直後
     G.s.stun = Math.max(G.s.stun, LAID);
     if (!G.out && G.s.ground && G.s.wait <= 0 && G.s.stun <= LAID) { G.out = { x: G.s.x, z: G.s.z, t: 0 }; SND.play('leave'); burst(12, COL.soul); }
+  }
+  // 導入: オフィスは3Dの主人公が出せるまで待つ。3秒待っても出せなければ、題名へ進む
+  function updateIntro() {
+    const o = G.intro, dt = C.DT / C.PACE, was = o.t;
+    if (was < INTRO.OFFICE && !in3d()) { o.wait += dt; if (o.wait >= 3) o.t = INTRO.OFFICE; return; }
+    o.t += dt;
+    if (was < INTRO.OFFICE ? o.t >= INTRO.OFFICE : o.t >= INTRO.OFFICE + INTRO.TITLE) { o.t = was; nextIntro(); }
   }
   // マップ: 開く場面を進め、主人公を選んだステージまで歩かせる
   function updateMap() {
@@ -36,6 +43,7 @@
   let lastN = 0;   // 前のコマで出していた残りの秒
   function update() {
     let i = read(); i.press = G.press; G.press = false;
+    if (G.mode === 'intro') return updateIntro();
     if (G.mode === 'map') return updateMap();
     if (G.mode === 'ready') {
       if (G.menu) return;   // オプションを閉じるまで待つ

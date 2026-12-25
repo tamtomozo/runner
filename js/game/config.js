@@ -37,7 +37,8 @@ window.RUN = { G: {}, V: {} };
   const SPLIT_SHOW = 1.6;   // 駅で自己ベストとの差を出しておく実時間（秒）
   const WIN_SHOW = 3.5;     // ゴールのポーズを見せてから、マップへ移るまでの実時間（秒）
   const SHOW = { BRIDGE: 0.9, LOCK: 1.15, END: 1.7 };   // マップで次のステージが開く場面: 橋が架かる、錠が外れる、終わるまでの実時間（秒）
+  const INTRO = { OFFICE: 2.7, TITLE: 1.9, WAKE: 1.1 };   // 導入: オフィスで眠るまで、題名、目を開けてマップが見えるまでの実時間（秒）
   const BTN = 68, DEAD = 10, REACH = 20;
 
-  Object.assign(RUN, { D, TOP, S, SH, RISE, lerp, COL, calm, STOP, BTN, clamp, REACH, DEAD, COUNT_STEP, SPLIT_SHOW, WIN_SHOW, SHOW, mix, F, FONT });
+  Object.assign(RUN, { D, TOP, S, SH, RISE, lerp, COL, calm, STOP, BTN, clamp, REACH, DEAD, COUNT_STEP, SPLIT_SHOW, WIN_SHOW, SHOW, INTRO, mix, F, FONT });
 })(window.RUN);

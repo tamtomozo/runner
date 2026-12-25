@@ -31,6 +31,9 @@
   enter(G.stage);
   G.ghostOn = true;
   try { G.ghostOn = localStorage.getItem('run.ghost') !== '0'; } catch (e) {}
+  // 導入のオフィスを見たか。見たあとは、題名から始める（index.html?intro なら毎回オフィスから）
+  G.seen = load('run.intro') === 1 && !new URLSearchParams(location.search).has('intro');
+  function sawIntro() { G.seen = true; store('run.intro', 1); }
   G.ghostRec = null; G.ghostWho = 0;
   function ghostAt() {
     if (!G.ghostRec || !G.ghostOn || G.mode === 'ready' || G.mode === 'count') return null;
@@ -45,5 +48,5 @@
     return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), a[3], a[4], clamp((f - hit) / 30 / C.STUN, 0, 1)];
   }
 
-  Object.assign(RUN, { CAST, cast, save, ghostAt, enter, unlock });
+  Object.assign(RUN, { CAST, cast, sawIntro, save, ghostAt, enter, unlock });
 })(window.RUN);

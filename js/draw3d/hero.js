@@ -111,7 +111,7 @@
     for (const a of arms) {
       add('ArmU', ...on(a.from, a.r1)); add('ArmL', ...on(a.mid, a.r2));
     }
-    {   // 奥の手に提げたカバン。重みで下を向き、腕の振りに少し遅れて揺れる。転ぶ・落ちる間は手と一緒に回る
+    if (!b.seated) {   // 奥の手に提げたカバン。導入で机に向かう間は持たない。重みで下を向き、腕の振りに少し遅れて揺れる。転ぶ・落ちる間は手と一緒に回る
       const a = arms[1], f = now.arms[1][1], loose = /stun|fall/.test(pose);
       add('Bag', ...on(a.end(13), loose ? a.r2 : Rz(clamp(f * 0.3, -0.5, 0.7))));
     }

@@ -122,7 +122,7 @@
 
   // ---- マップの主人公。コースは描かず、1人ずつ gl の左上から横に並べて描く。ゲーム側はそこから2Dのマップへ写し取る ----
   const BOX = { W: 136, H: 152, FOOT: 134 };   // 1人分の枠と、枠の上から足元まで (px。主人公はコースと同じ大きさ)
-  // list: js/draw2d/map.js の shoot() が作る。scale: 枠の1pxを何画素で描くか。返り値の w, h は、1人分の画素数
+  // list: js/draw2d/map.js の shoot() か、導入の js/draw2d/intro.js の sleeper() が作る。scale: 枠の1pxを何画素で描くか。返り値の w, h は、1人分の画素数
   function portraits(list, scale, t, dt) {
     const r = V.renderer, k = Math.min(scale * S3.quality, glCv.width / list.length / BOX.W, glCv.height / BOX.H), w = Math.floor(BOX.W * k), h = Math.floor(BOX.H * k);
     aim(0, BOX.W / 2 - 2 * V.P.SH, BOX.FOOT + 2 * V.P.D, BOX.W, BOX.H);

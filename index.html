@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UNDERWORLD ESCAPE</title>
+<title>帰りたい</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0D0916; }
   canvas { display: block; position: fixed; left: 0; top: 0; }
@@ -17,7 +17,7 @@
 <!-- 奥から順に: 空と月（2D）→ 遠景・床・障害物・主人公（3D）→ 火花と画面表示、マップ（2D） -->
 <canvas id="sky"></canvas>
 <canvas id="gl"></canvas>
-<canvas id="c" role="img" aria-label="UNDERWORLD ESCAPE"></canvas>
+<canvas id="c" role="img" aria-label="帰りたい"></canvas>
 <div id="no3d" role="alert" hidden>3D表示（WebGL）を使えません。<br>ページを読み込み直すか、別のブラウザーで開いてください。</div>
 <!-- コースと物理、音 -->
 <script src="js/sim.js"></script>
@@ -49,6 +49,7 @@
 <script src="js/draw2d/effects.js"></script>
 <script src="js/draw2d/icons.js"></script>
 <script src="js/draw2d/map.js"></script>
+<script src="js/draw2d/intro.js"></script>
 <script src="js/draw2d/menu.js"></script>
 <script src="js/draw2d/ui.js"></script>
 <script src="js/draw3d/scene.js"></script>

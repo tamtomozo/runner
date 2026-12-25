@@ -2,11 +2,11 @@
 (function (RUN) {
   'use strict';
   const { C, course, stages, newState } = SIM;
-  const G = RUN.G, { COL, calm, camTarget, save, enter, unlock } = RUN;
+  const G = RUN.G, { COL, INTRO, calm, camTarget, save, enter, unlock, sawIntro } = RUN;
 
   Object.assign(G, {
     // 進行
-    mode: null,          // map（ステージ選び）→ ready（オプションを開いている間だけ止まる）→ count（3, 2, 1）→ run → goal か fail
+    mode: null,          // intro（導入。起動したときだけ）→ map（ステージ選び）→ ready（オプションを開いている間だけ止まる）→ count（3, 2, 1）→ run → goal か fail
     s: null,             // 物理の状態（sim.js の newState）
     clock: 0,            // 起動からの実時間（秒）
     tick: 0, endT: 0,    // 進めた回数、ゴール・時間切れからの時間
@@ -26,6 +26,8 @@
     go: false,           // 時間切れの札で選んでいるもの（false もう一度、true マップへ）
     fresh: 0,            // 開いたばかりで、まだマップで見せていないステージ（なければ 0）
     map: null,           // マップを開いているときだけ { pos: 主人公のいる所（ステージの番号。橋の上なら小数）, show: 開く場面の時間（なければ null） }
+    intro: null,         // 導入の間だけ { t: 始まってからの時間, wait: 3Dの読み込みを待った時間 }
+    wake: null,          // 導入のあと、マップで目を開けている間だけ、その時間
     veil: 0,             // 場面が変わるときの暗転（1 → 0）
     menu: null,          // オプションを開いているときだけ { sel, armed }
   });
@@ -49,6 +51,12 @@
   }
   // ---- マップ。閉じているステージは選べない ----
   function openMap() { reset(); G.mode = 'map'; G.map = { pos: G.stage, show: G.fresh ? 0 : null }; G.veil = 1; }
+  // ---- 導入。オフィス → 題名 → マップ。何か押すと、次の場面へ飛ばせる ----
+  function openIntro() { reset(); G.mode = 'intro'; G.intro = { t: G.seen ? INTRO.OFFICE : 0, wait: 0 }; }
+  function nextIntro() {
+    if (G.intro.t < INTRO.OFFICE) { sawIntro(); G.intro.t = INTRO.OFFICE; }
+    else { G.intro = null; openMap(); G.veil = 0; G.wake = 0; }
+  }
   function pick(n) {
     if (!SIM.stages[n] || n > G.open || n === G.stage) return false;
     enter(n); return true;
@@ -102,5 +110,5 @@
     for (let k = 0; k < n; k++) G.parts.push({ x: G.s.x, y: G.s.y + 0.5, z: G.s.z, vx: G.s.vx * 0.5 + (Math.random() - 0.5) * 10, vy: Math.random() * 9, t: 0.6, c });
   }
 
-  Object.assign(RUN, { raceT, reset, openMap, pick, endShow, depart, triggerAct, dust, finish, fail, passStation, burst, isWaiting, isPowered, toMiddle, remTime, lastSecs });
+  Object.assign(RUN, { raceT, reset, openIntro, nextIntro, openMap, pick, endShow, depart, triggerAct, dust, finish, fail, passStation, burst, isWaiting, isPowered, toMiddle, remTime, lastSecs });
 })(window.RUN);

@@ -3,9 +3,9 @@
   'use strict';
   const { C, course, cell, rowOf } = SIM;
   const G = RUN.G, V = RUN.V, {
-    D, SH, S, clamp, lerp, calm, S3, rise, cv, in3d, camTarget, Y, g, pen, resize, ghostAt, openMap, raceT,
+    D, SH, S, clamp, lerp, calm, S3, rise, cv, in3d, camTarget, Y, g, pen, resize, ghostAt, openIntro, raceT,
     remTime, isPowered, pollPad, update, drawSky, drawBand,
-    drawEffects, armed, drawTrack, drawUI, drawWorld, COL, scene3d, heroMarks,
+    drawEffects, armed, drawTrack, drawUI, drawWorld, COL, scene3d, heroMarks, drawIntro, drawWake, INTRO,
   } = RUN;
 
   S3.setup({ S, D, SH, VY: rise(0.72) / 0.72 });
@@ -14,9 +14,13 @@
   let warm = false;
   function render(dt, ms) {
     G.veil = Math.max(0, G.veil - ms / 280);
-    if (G.mode === 'map') {
+    if (G.mode === 'map' || G.mode === 'intro') {
       if (in3d() && !warm) { warm = true; S3.draw(scene3d(0, 0, 0), 0); }   // 走り出してから止まらないよう、マップの裏で1回描いておく
-      g.setTransform(V.k, 0, 0, V.k, 0, 0); drawWorld(dt); drawVeil(); return;
+      g.setTransform(V.k, 0, 0, V.k, 0, 0);
+      if (G.mode === 'intro') return drawIntro(dt);
+      drawWorld(dt); drawVeil();
+      if (G.wake !== null) { drawWake(G.wake); G.wake += ms / 1000; if (G.wake >= INTRO.WAKE) G.wake = null; }
+      return;
     }
     const v = (G.mode === 'ready' || G.mode === 'count') ? 0 : G.s.vx, e = 1 - Math.exp(-dt * 5);
     G.vivid += (clamp((v - 9.5) / 5, 0, 1) - G.vivid) * e;
@@ -51,7 +55,7 @@
   function frame(now) {
     const ms = now - last, dt = Math.min(0.05, ms / 1000 || 0); last = now;
     pollPad();
-    if (G.mode !== 'map' && !in3d()) {   // 3Dの読み込み中か、描画が途中で失われたとき: 使えるようになるまで止めて待つ
+    if (G.mode !== 'map' && G.mode !== 'intro' && !in3d()) {   // 3Dの読み込み中か、描画が途中で失われたとき: 使えるようになるまで止めて待つ
       if (G.mode === 'run' || G.mode === 'count') G.paused = true;
       SND.music(0); requestAnimationFrame(frame); return;
     }
@@ -68,14 +72,14 @@
     requestAnimationFrame(frame);
   }
 
-  resize(); openMap(); requestAnimationFrame(frame);
+  resize(); openIntro(); requestAnimationFrame(frame);
   window.GAME = {
     get state() {
       return {
         mode: G.mode, who: G.who, stage: G.stage, open: G.open, count: G.countNum, winT: G.winT, paused: G.paused, touch: G.touch, ghostOn: G.ghostOn, menu: G.menu, armed: !!armed(), hasGhost: !!(G.best && G.best.rec), ghostTime: G.best && G.best.ghost,
         x: G.s.x, y: G.s.y, z: G.s.z, vx: G.s.vx, t: G.s.t, rem: remTime(), power: G.s.power, powered: isPowered(),
         drinks: G.s.drinks.length, board: G.s.board, glide: G.s.glide, glideT: G.s.glideT, reap: G.s.reap, swing: G.s.swing,
-        sliced: G.s.sliced.length, smashed: G.s.smashed.length, out: G.out, go: G.go, map: G.map, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
+        sliced: G.s.sliced.length, smashed: G.s.smashed.length, out: G.out, go: G.go, map: G.map, intro: G.intro, wake: G.wake, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
         ghost: ghostAt()
       };
     },
