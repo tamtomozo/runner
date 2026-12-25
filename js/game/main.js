@@ -16,7 +16,7 @@
     G.veil = Math.max(0, G.veil - ms / 280);
     if (G.mode === 'map') {
       if (in3d() && !warm) { warm = true; S3.draw(scene3d(0, 0, 0), 0); }   // 走り出してから止まらないよう、マップの裏で1回描いておく
-      g.setTransform(V.k, 0, 0, V.k, 0, 0); drawWorld(); drawVeil(); return;
+      g.setTransform(V.k, 0, 0, V.k, 0, 0); drawWorld(dt); drawVeil(); return;
     }
     const v = (G.mode === 'ready' || G.mode === 'count') ? 0 : G.s.vx, e = 1 - Math.exp(-dt * 5);
     G.vivid += (clamp((v - 9.5) / 5, 0, 1) - G.vivid) * e;

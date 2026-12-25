@@ -3,7 +3,7 @@
   'use strict';
   const { stages } = SIM;
   const G = RUN.G, V = RUN.V, {
-    CAST, COL, FONT, D, SHOW, clamp, lerp, calm, g, poly, line, disc, rr, figure, crown, digits, retryIcon, mapIcon, arrow, lock,
+    CAST, COL, FONT, D, SHOW, clamp, lerp, calm, g, poly, line, disc, rr, crown, digits, retryIcon, mapIcon, arrow, lock, F, S3, in3d, bodyPose, tie,
   } = RUN;
 
   const numeral = (n, x, y, size, c) => { g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText(n + 1, x, y); };
@@ -76,22 +76,35 @@
     for (let t = edge; t <= end; t += 0.045) { const [x, y] = at(t); line(COL.bone, 5 * q, [[x - 1.5 * q, y - 7 * q], [x + 1.5 * q, y + 7 * q]]); }   // 骨の踏み板
   }
 
+  // ---- 3Dの主人公。先に全員を js/draw3d/stage.js の portraits で描いておき、返り値の関数で1人ずつマップへ写す ----
+  const WALKER = CAST, SIZE = 1.15, people = [...Array(CAST + 1)].map(() => ({ rig: { w: {} }, tie: [] }));   // 選ぶ札の人たちと、最後がマップを歩く人
+  function shoot(walk, q, t, dt) {
+    if (!in3d()) return () => {};   // 読み込みが済むまでは出さない
+    const list = people.map((p, n) => {
+      const me = n === WALKER, who = me ? G.who : n, v = me && walk ? 8 : 0, look = { pose: v ? 'run' : 'idle', ph: G.clock * 11 };
+      return { who, look, rig: p.rig, body: bodyPose(look.pose, look.ph, v, 0, me ? { who, heroAnim: true, rdt: dt / SIM.C.PACE } : { who }), tie: knot => tie(p.tie, knot, v, 0, dt) };
+    });
+    const { cv, w, h, BOX } = S3.portraits(list, SIZE * q / F * V.k, t, dt);
+    return (n, x, y, size) => { const s = size / F; g.drawImage(cv, n * w, 0, w, h, x - BOX.W / 2 * s, y - BOX.FOOT * s, BOX.W * s, BOX.H * s); };   // x, y は足元
+  }
+
   // ---- 主人公を選ぶ札。横長の画面では左上、縦長では右上（音の印の下）に並べる ----
   const castBox = n => { const q = size(), w = 88 * q, h = 104 * q; return { x: (tall() ? V.W - 20 * q - w * 2 - 10 * q : 20 * q) + w / 2 + n * (w + 10 * q), y: (tall() ? 74 * V.u : 20 * q) + h / 2, w, h }; };
-  function drawCast(q) {
+  function drawCast(q, person) {
     for (let n = 0; n < CAST; n++) {
       const b = castBox(n), on = n === G.who;
       g.save(); g.translate(b.x, b.y); g.scale(q, q);
       rr(on ? COL.soul : COL.bandEdge, -45, -53, 90, 106, 18); rr(on ? '#2E2450' : '#140F24', -41, -49, 82, 98, 15);
-      g.save(); g.beginPath(); g.roundRect(-41, -49, 82, 98, 15); g.clip(); figure(-2, 42, 'idle', 0, 0, 0, '', true, 0.98, { who: n });
+      g.save(); g.beginPath(); g.roundRect(-41, -49, 82, 98, 15); g.clip(); person(n, -2, 42, 0.98);
       if (!on) { g.globalAlpha = 0.55; rr('#140F24', -41, -49, 82, 98, 15); g.globalAlpha = 1; }   // 選んでいないほうは暗くする
       g.restore();
       g.restore();
     }
   }
 
-  function drawWorld() {
+  function drawWorld(dt) {
     const q = size(), m = G.map, t = calm.matches ? 0 : G.clock, last = stages.length - 1;
+    const d = G.stage - m.pos, walk = Math.abs(d) > 0.001, person = shoot(walk, q, t, dt);
     const sky = g.createLinearGradient(0, 0, 0, V.H); sky.addColorStop(0, COL.void); sky.addColorStop(0.55, COL.horizon); sky.addColorStop(1, '#0B0714');
     g.fillStyle = sky; g.fillRect(0, 0, V.W, V.H);
     const mx = V.W * (tall() ? 0.78 : 0.66), my = V.H * (tall() ? 0.12 : 0.15);
@@ -115,11 +128,11 @@
       if (opening && !shut(n) && flash < 1) { g.globalAlpha = 1 - flash; g.strokeStyle = COL.gold; g.lineWidth = 9 * q; g.beginPath(); g.ellipse(x, y, (90 + 110 * flash) * q, (40 + 60 * flash) * q, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
     }
     // 主人公。選んだ島まで橋を渡る
-    const [hx, hy] = way(m.pos), d = G.stage - m.pos, walk = Math.abs(d) > 0.001, bob = walk || calm.matches ? 0 : Math.sin(G.clock * 0.9 + G.stage * 2) * 3;
+    const [hx, hy] = way(m.pos), bob = walk || calm.matches ? 0 : Math.sin(G.clock * 0.9 + G.stage * 2) * 3;
     oval(COL.shade, hx, hy + 2 * q, 24 * q, 7 * q);
     g.save(); g.translate(hx, hy + bob); g.scale(d < 0 ? -1 : 1, 1);
-    figure(0, 0, walk ? 'run' : 'idle', G.clock * 11, 8, 0, '', true, 1.15 * q, { who: G.who }); g.restore();
-    drawCast(q);
+    person(WALKER, 0, 0, SIZE * q); g.restore();
+    drawCast(q, person);
     RUN.drawSpeaker();
   }
 

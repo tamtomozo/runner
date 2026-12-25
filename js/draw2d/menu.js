@@ -1,7 +1,7 @@
 // オプション画面（出走前だけ開ける）
 (function (RUN) {
   'use strict';
-  const G = RUN.G, V = RUN.V, { clamp, COL, FONT, g, rr, save, figure, eye, trash } = RUN;
+  const G = RUN.G, V = RUN.V, { clamp, COL, FONT, g, rr, save, runnerIcon, eye, trash } = RUN;
 
   // ---- オプション（出走前だけ開ける） ----
   const menuBtn = i => { const q = clamp(V.u, 1, 1.6); return { q, w: 150 * q, h: 130 * q, x: V.W / 2 + (i ? 85 : -85) * q, y: V.H / 2 - 10 }; };
@@ -26,7 +26,7 @@
       if (!G.touch && G.menu.sel === i) rr(COL.soul, x - 81, -71, 162, 142, 22);
       rr(body, x - 75, -65, 150, 130, 16);
       if (i && sure) { trash(x - 28, 2, COL.white); g.fillStyle = COL.white; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 74px ${FONT}`; g.fillText('?', x + 32, 4); continue; }
-      if (!i || has) figure(x - 36, 38, 'run', 0.9, 10, 1, i || G.ghostOn ? COL.soul : '#4E4668', false, 0.95, { ghost: true, who: G.best && G.best.who });
+      if (!i || has) runnerIcon(x - 36, 38, 0.95, i || G.ghostOn ? COL.soul : '#4E4668', G.best && G.best.who);
       if (i) trash(has ? x + 34 : x, 2, has ? COL.bone : '#534A6B'); else eye(x + 34, 0, G.ghostOn, COL.bone);
     }
     g.restore();

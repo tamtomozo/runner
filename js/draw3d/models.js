@@ -63,7 +63,7 @@
     BODIES.forEach(({ own, face }, i) => {
       let shadow;
       addRig('Hero' + i, [...BASE, ...own, ...FACE, ...face], bodyGeo[i], b => { shadow = heroShadowMat(b); return [[heroMat(b)]]; });
-      const [body] = rigs['Hero' + i].list; body.castShadow = true; body.customDepthMaterial = shadow;
+      const [body] = rigs['Hero' + i].list; body.castShadow = true; body.customDepthMaterial = shadow; body.layers.enable(1);   // 層1: マップの主人公だけを描くとき
       addRig('Ghost' + i, [...BASE, ...own], bodyGeo[i], b => [[ghostMat(true, b), 5], [ghostMat(false, b), 6]]);
     });
   }

@@ -19,10 +19,7 @@ window.RUN = { G: {}, V: {} };
     boostGlow: '#FFF0A6',
     pad: '#7C20C9', padGlow: '#E8B8FF',
     pit: '#040308',
-    vermilion: '#EA2B3F', gold: '#FFD15C', skin: '#E9D3BC',
-    suit: '#6A80B4', suitShade: '#46588A', pants: '#52659A', hair: '#2C2838', tie: '#D8334A',
-    shoe: '#9A5B34', bag: '#A86A3A', bagShade: '#6E4224', sheet: '#8FDCF4', bruise: '#7E5A86',
-    cardi: '#6FCBAE', cardiShade: '#469C84', skirt: '#5E6A9C', tights: '#D2A68E', sandal: '#F08CA8', olHair: '#8C5640', cord: '#35B4E6', shop: '#2FA866',
+    vermilion: '#EA2B3F', gold: '#FFD15C',
   };
   const FONT = 'Georgia,"Times New Roman","Palatino Linotype",serif';
   const D = 77, SH = 24, S = Math.hypot(D, SH), RISE = 54;   // 1タイルの奥行・ずれ・横・高さ (px)

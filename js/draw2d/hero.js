@@ -42,18 +42,19 @@
   // 着地加速タイミングの輪の大きさ（出さないときは 0）
   const hopRing = () => G.mode === 'run' && !G.s.board && !G.s.ground && !G.s.fall && G.s.vy < 0 && G.s.y > 0 && !isPit(G.s.x, G.s.z) ? 1 + G.s.y * 0.9 : 0;
 
-  // ネクタイのなびき。knot: 結び目の画面上の位置
-  function tie(knot, pose, dt) {
-    const n = 9, seg = (4.2 + 1.6 * G.vivid) * F;
-    if (!G.tie.length) for (let i = 0; i < n; i++) G.tie.push([knot[0] - i * 0.5, knot[1] + i * seg]);
-    G.tie[0] = knot;
+  // ネクタイのなびき。pts: 前のコマの折れ線（書きかえて返す）、knot: 結び目の画面上の位置、v: 走る速さ
+  function tie(pts, knot, v, vivid, dt) {
+    const n = 9, seg = (4.2 + 1.6 * vivid) * F;
+    if (!pts.length) for (let i = 0; i < n; i++) pts.push([knot[0] - i * 0.5, knot[1] + i * seg]);
+    pts[0] = knot;
     for (let i = 1; i < n; i++) {
-      const p = G.tie[i], q = G.tie[i - 1], v = G.s.vx;
+      const p = pts[i], q = pts[i - 1];
       p[0] -= v * 24 * dt;
       p[1] += (150 - v * 13 + Math.sin(G.clock * 14 - i * 0.9) * v * 8) * dt;
       const dx = p[0] - q[0], dy = p[1] - q[1], l = Math.hypot(dx, dy) || 1;
       p[0] = q[0] + dx / l * seg; p[1] = q[1] + dy / l * seg;
     }
+    return pts;
   }
 
   Object.assign(RUN, { ghostLook, deckTilt, heroLook, heroOpts, hopRing, tie });

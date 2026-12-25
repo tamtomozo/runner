@@ -16,7 +16,7 @@
       hero: {
         who: G.who, x: G.s.x, y: up(G.s.y), z: G.s.z, row: rowOf(G.s.z), board: G.s.board, tilt: deckTilt(), reap: G.s.reap, swing: G.s.swing, power: isPowered(), shade: fade(G.s.x, G.s.y, G.s.z),
         ring: hopRing(), glide: G.s.glide, look, body: look && bodyPose(look.pose, look.ph, G.s.vx, G.s.vy, heroOpts(dt)), shout: G.mode === 'count' && G.countNum === 1,
-        tie: knot => { tie(knot, look.pose, dt); return G.tie; },
+        tie: knot => tie(G.tie, knot, G.s.vx, G.vivid, dt),
       },
       ghost: gh && { who: gh.opts.who, size: gh.size, x: gh.x, y: up(gh.y), z: gh.z, board: gh.up, tilt: 0, shade: fade(gh.x, gh.y, gh.z), look: gh, body: bodyPose(gh.pose, gh.ph, 10, 1, gh.opts) },
       // 時間切れ: 倒れた体と、抜けた魂をつなぐ尾。f = 太さ

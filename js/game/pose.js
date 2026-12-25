@@ -1,4 +1,4 @@
-// 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。コースの主人公と、マップの小さな絵が同じものを使う
+// 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。コースとマップの主人公、オプションの小さな印が同じものを使う
 (function (RUN) {
   'use strict';
   const { C } = SIM;
@@ -87,7 +87,6 @@
 
   // ---- 主人公：疲れたサラリーマン。ふだんは猫背でよろよろ走り、ドリンクの間（opts.power）だけ背筋が伸びる ----
   // pose: run air glide skate stun fall idle set win lose。ph は走りの位相（stun のときは転倒の進み具合 0〜1）
-  // 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。js/draw2d/figure.js と js/draw3d/hero.js が同じものを使う
   function bodyPose(pose, ph, speed, vy, opts) {
     const ghost = !!opts.ghost, swing = opts.swing || 0;
     const wt = opts.winT === undefined ? 1 : opts.winT;

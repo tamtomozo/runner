@@ -54,7 +54,7 @@
   };
 
   function layBody(kind, o, b, t, dt) {
-    const size = b.size || 1, rig = poses[kind], body = rigs[kind], { pose, ph } = b.look, q = b.body, snap = !rig.on || dt <= 0 && !rig.on;
+    const size = b.size || 1, rig = b.rig || poses[kind], body = rigs[kind], { pose, ph } = b.look, q = b.body, snap = !rig.on || dt <= 0 && !rig.on;
     const near = (v, to, rate) => snap || v === undefined ? to : lerp(v, to, 1 - Math.exp(-dt * rate));
     rig.on = true;
     rig.yaw = near(rig.yaw, YAW[pose] - q.tilt * 0.45, 14);
@@ -139,7 +139,7 @@
     for (const n of ['position', 'normal']) geo.setAttribute(n, new T.BufferAttribute(new Float32Array(TN * 6), 3).setUsage(T.DynamicDrawUsage));
     geo.setAttribute('color', new T.BufferAttribute(c, 4)); geo.setIndex(idx);
     heroScale.value.set(1 / V.P.S, 1 / V.P.VY, HDEEP / V.P.D);   // 体をつぶす比率。陰影はつぶす前の形で計算する
-    const mesh = new T.Mesh(geo, tieMat()); mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.castShadow = true; V.scene.add(mesh);
+    const mesh = new T.Mesh(geo, tieMat()); mesh.layers.enable(1); mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.castShadow = true; V.scene.add(mesh);
     tieMeshes.push({ mesh, w });
   });
   function layTie(who, o, pts, z, t) {
@@ -212,7 +212,16 @@
       layBody(its, o, g, t, o.dt);
     }
   }
+  // マップの主人公1人だけを、原点（奥行きは真ん中）に立たせる。p: { who, look, body, tie, rig: 前のコマの向きなど }
+  function layPortrait(p, t, dt) {
+    used = 0;
+    heroRim.value.copy(PAD).multiplyScalar(0.12);
+    for (const q of tieMeshes) q.mesh.visible = false;
+    for (const k in poses) { poses[k].on = false; rigs[k].show(false); }
+    const o = { cam: 0, oy: 0 }, n = layBody('Hero' + p.who, o, { ...p, x: 0, y: 0, z: 2 }, t, dt).tie;
+    layTie(p.who, o, p.tie(n), n[2] + 0.1, t);
+  }
   const GHOST_A = C3('#66D6DE'), GHOST_B = C3('#B0F7FF');
 
-  Object.assign(S3, { makeTie, makeCord, layHeroes });
+  Object.assign(S3, { makeTie, makeCord, layHeroes, layPortrait });
 })(window.STAGE3D);

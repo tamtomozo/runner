@@ -4,7 +4,7 @@
   const T = window.THREE;
   const V = S3.V, {
     M, C3, LAYERS, kits, rigs, time, mistC, clear, flush, soft, addMesh, addKit, addBodies, watchSpeed, layScenery, layGround, layHurdles, track, layItems,
-    layMist, makeTie, makeCord, layHeroes,
+    layMist, makeTie, makeCord, layHeroes, layPortrait,
   } = S3;
 
   const glCv = document.getElementById('gl'), skyCv = document.getElementById('sky');
@@ -120,5 +120,21 @@
     V.renderer.render(V.scene, V.camera);
   }
 
-  Object.assign(S3, { setup, resize, draw });
+  // ---- マップの主人公。コースは描かず、1人ずつ gl の左上から横に並べて描く。ゲーム側はそこから2Dのマップへ写し取る ----
+  const BOX = { W: 136, H: 152, FOOT: 134 };   // 1人分の枠と、枠の上から足元まで (px。主人公はコースと同じ大きさ)
+  // list: js/draw2d/map.js の shoot() が作る。scale: 枠の1pxを何画素で描くか。返り値の w, h は、1人分の画素数
+  function portraits(list, scale, t, dt) {
+    const r = V.renderer, k = Math.min(scale * S3.quality, glCv.width / list.length / BOX.W, glCv.height / BOX.H), w = Math.floor(BOX.W * k), h = Math.floor(BOX.H * k);
+    aim(0, BOX.W / 2 - 2 * V.P.SH, BOX.FOOT + 2 * V.P.D, BOX.W, BOX.H);
+    r.clear(); V.camera.layers.set(1); r.setScissorTest(true);
+    list.forEach((p, i) => {
+      layPortrait(p, t, dt);
+      r.setViewport(i * w, glCv.height - h, w, h); r.setScissor(i * w, glCv.height - h, w, h);
+      r.render(V.scene, V.camera);
+    });
+    V.camera.layers.set(0); r.setScissorTest(false); r.setViewport(0, 0, glCv.width, glCv.height);
+    return { cv: glCv, w, h, BOX };
+  }
+
+  Object.assign(S3, { setup, resize, draw, portraits });
 })(window.STAGE3D);
