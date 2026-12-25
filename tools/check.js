@@ -5,7 +5,7 @@
 // rem が負なら時間切れ。normal が間に合うことを確かめる
 const S = require('../js/sim.js');
 const { C, course, stages } = S;
-const HOLD = 10; // 1手 = 10ステップ
+const HOLD = Math.round(7 / C.PACE); // 1手のステップ数。速さ（PACE）を変えても、ゲーム内の長さ（約0.06秒）はそろえる
 
 function hold() {
   const s = S.newState(), n = {};
