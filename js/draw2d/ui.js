@@ -4,7 +4,7 @@
   const { C, course, cell } = SIM;
   const G = RUN.G, V = RUN.V, {
     COL, clamp, lerp, FONT, D, S, X, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, isWaiting, isPowered, lastSecs, remTime,
-    stick, taps, stopwatch, drinkIcon, mapIcon, numeral, crown, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, gear, digits, gain, gainCol, SPLIT_SHOW, drawResult, drawMenu,
+    stick, taps, stopwatch, drinkIcon, mapIcon, numeral, crown, arrow, jumpArc, finger, retryIcon, gear, digits, gain, gainCol, SPLIT_SHOW, drawResult, drawMenu,
   } = RUN;
 
   // 床の下の帯
@@ -108,13 +108,6 @@
         else { arrow(-62, 0, Math.PI); arrow(-44, -42, -Math.PI / 2, up ? COL.soul : COL.bone); arrow(-44, 42, Math.PI / 2, dn ? COL.soul : COL.bone); finger(0, -14 - move * 22, up || dn); }
         g.restore();
       }
-    } else if (isWaiting()) {
-      const x = cx - 100, y = top - 50;
-      keycap(x, y - 48, 40); arrow(x, y - 48, -Math.PI / 2);
-      keycap(x - 52, y, 40); arrow(x - 52, y, Math.PI);
-      keycap(x, y, 40); arrow(x, y, Math.PI / 2);
-      keycap(x + 52, y, 40, beat); arrow(x + 52, y, 0);
-      jumpArc(x + 210, y - 34); jumpKey(x + 210, y, !beat);
     }
     // ---- スタート 3, 2, 1 カウントダウン & GO! 表示 ----
     if (G.mode === 'count' && G.countNum > 0) {
