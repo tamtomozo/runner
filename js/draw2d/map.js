@@ -1,7 +1,7 @@
 // ステージを選ぶマップと、結果の札
 (function (RUN) {
   'use strict';
-  const { course, stages } = SIM;
+  const { stages } = SIM;
   const G = RUN.G, V = RUN.V, {
     CAST, COL, FONT, D, SHOW, clamp, lerp, calm, g, poly, line, disc, rr, figure, crown, digits, retryIcon, mapIcon, jumpKey, keycap, arrow, lock,
   } = RUN;
@@ -126,24 +126,20 @@
     RUN.drawSpeaker();
   }
 
-  // ---- 結果の札。もう一度か、マップへ戻るかを選ばせる ----
+  // ---- 時間切れの札。もう一度か、マップへ戻るかを選ばせる ----
   function panel() {
-    const goal = G.mode === 'goal', top = V.fy - 4 * D, h = (goal ? 184 : 98) + (G.touch ? 0 : 42), over = top - 130 - h;
-    return { goal, h, cx: V.W - 180, y: over > 100 ? over : top + 2 * D - h / 2 };
+    const top = V.fy - 4 * D, h = 98 + (G.touch ? 0 : 42), over = top - 130 - h;
+    return { h, cx: V.W - 180, y: over > 100 ? over : top + 2 * D - h / 2 };
   }
-  const resultBtn = i => { const p = panel(); return { x: p.cx + (i ? 76 : -76), y: p.y + (p.goal ? 134 : 49), w: 140, h: 76 }; };
+  const resultBtn = i => { const p = panel(); return { x: p.cx + (i ? 76 : -76), y: p.y + 49, w: 140, h: 76 }; };
   function drawResult(beat) {
-    const { goal, h, cx, y } = panel(), r = G.result;
+    const { h, cx, y } = panel();
     rr(COL.boneShade, cx - 165, y - 5, 330, h + 10, 25); rr('#140F24', cx - 160, y, 320, h, 20);
-    if (goal) {
-      if (r.isBest) { digits(r.timer, cx + 20, y + 50, 72, COL.soul); crown(cx - 108, y + 48, COL.blood); }
-      else { digits(r.timer, cx - 52, y + 50, 72, COL.bone); crown(cx + 98, y + 30, COL.boneShade); digits(course.limit - r.old, cx + 98, y + 62, 30, COL.boneShade); }
-    }
     for (const i of [0, 1]) {
       const b = resultBtn(i), on = G.go === !!i;
       if (on) rr(COL.soul, b.x - 72, b.y - 40, 144, 80, 20);
       rr(on ? COL.blood : '#2A2046', b.x - 67, b.y - 35, 134, 70, 16);
-      if (i) mapIcon(b.x, b.y, 1.35, G.fresh && beat ? COL.gold : COL.bone); else retryIcon(b.x, b.y, 18, COL.bone);   // 次のステージが開いたら、マップの印が光る
+      if (i) mapIcon(b.x, b.y, 1.35, COL.bone); else retryIcon(b.x, b.y, 18, COL.bone);
     }
     if (!G.touch) jumpKey(cx, y + h - 27, beat);
   }

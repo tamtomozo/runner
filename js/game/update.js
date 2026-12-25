@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C, course, cell, rowOf, step } = SIM;
-  const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, isPowered, lastSecs, endShow, SHOW, read } = RUN;
+  const G = RUN.G, { COL, STOP, calm, clamp, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, isPowered, toMiddle, lastSecs, endShow, openMap, SHOW, WIN_SHOW, read } = RUN;
 
   // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
   function tumbled(was) {
@@ -30,18 +30,17 @@
     const d = G.stage - m.pos; m.pos += Math.sign(d) * Math.min(Math.abs(d), dt * Math.max(1.3, Math.abs(d) * 2));
   }
 
+  const left = () => course.length + STOP - G.s.x;   // ゴール後に止まる所までの残り
+
   // ---- 更新 ----
   let lastN = 0;   // 前のコマで出していた残りの秒
   function update() {
     let i = read(); i.press = G.press; G.press = false;
     if (G.mode === 'map') return updateMap();
     if (G.mode === 'ready') {
-      if (G.menu) return;
-      if (i.dx > 0 || i.dz || i.press) {
-        G.mode = 'count'; G.countT = 0; G.countNum = 3;
-        SND.play('tick', 3);
-      }
-      return;
+      if (G.menu) return;   // オプションを閉じるまで待つ
+      G.mode = 'count'; G.countT = 0; G.countNum = 3;
+      SND.play('tick', 3);
     }
     if (G.mode === 'count') {
       G.countT += C.DT / C.PACE;   // 実時間でカウントダウン
@@ -63,20 +62,29 @@
       if (G.mode === 'goal') {
         const passed = t => was < t && raceT() >= t;
         if (G.ghostOn && G.result.ghost && passed(G.result.ghost)) SND.play('respawn');
-        if (!G.s.ground) G.s.vx = Math.min(G.s.vx, 9);
+        if (!G.s.ground) G.s.vx = Math.min(G.s.vx, 9, Math.max(1.5, left() * 3));   // 止まる所を大きく飛び越さない
       }
-      i = { dx: 0, dz: 0, jump: false, press: false }; G.zMove = 0;
+      i = { dx: 0, dz: clamp(toMiddle() * 3, -1, 1), jump: false, press: false }; G.zMove = 0;   // 逃げ切ったら、跳んでいる間も縦中央へ寄る
       if (G.s.ground && !G.s.fall && G.s.wait <= 0) {
-        const brake = G.mode === 'goal' ? Math.max(4, G.s.vx * G.s.vx / (2 * Math.max(0.5, course.length + STOP - G.s.x))) : 26;
-        G.s.vx = Math.max(0, G.s.vx - brake * C.DT); G.s.x += G.s.vx * C.DT; G.s.t += C.DT; G.s.landT += C.DT;
+        const brake = G.mode === 'goal' ? clamp(G.s.vx * G.s.vx / (2 * Math.max(0.05, left())), 4, 45) : 26;
+        const off = G.s.stun > 0 ? 0 : toMiddle();
+        G.s.vx = Math.max(0, G.s.vx - brake * C.DT);
+        if (off) {   // 縦中央に着くまでは、止まらずに走って寄る
+          const d = Math.min(Math.abs(off), Math.min(C.ZG * 0.8, 0.6 + Math.abs(off) * 7) * C.DT);
+          G.s.z = d === Math.abs(off) ? C.ROWS / 2 : G.s.z + Math.sign(off) * d;
+          G.zMove = clamp(off * 2, -1, 1);
+          if (G.s.vx < 3) G.s.vx = Math.min(3, G.s.vx + (brake + C.ACCEL) * C.DT);
+        }
+        G.s.x += G.s.vx * C.DT; G.s.t += C.DT; G.s.landT += C.DT;
         const was = G.s.stun; G.s.stun = Math.max(0, was - C.DT); stayDown(); tumbled(was);   // 転んだまま終わったら、起き上がるところまで見せる
         G.s.reap = Math.max(0, G.s.reap - C.DT); G.s.swing = Math.max(0, G.s.swing - C.DT);
-        if (G.s.vx >= 0.4) {
+        if (G.s.vx >= 0.4 || toMiddle()) {
           G.wasBrake = true;
           if (Math.floor(G.s.t * 120) % 14 === 0) dust(2, COL.boneShade);
         } else if (G.mode === 'goal') {
           if (G.wasBrake) { G.wasBrake = false; triggerAct('winIn', 0.10); }
           G.winT += C.DT / C.PACE;
+          if (G.winT >= WIN_SHOW) return openMap();
           if (!G.winBurst && G.winT >= 0.10) {
             G.winBurst = true;
             G.hops.push({ x: G.s.x, z: G.s.z, t: 0, n: 6 });

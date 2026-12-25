@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C, isPit } = SIM;
-  const G = RUN.G, V = RUN.V, { F, calm, clamp, X, ghostAt, isPowered } = RUN;
+  const G = RUN.G, V = RUN.V, { F, calm, clamp, X, ghostAt, isPowered, toMiddle } = RUN;
 
   // 時間切れで体から抜けた魂。揺れながら昇り、最後は小さくなって消える
   const RISE_T = 3.6;
@@ -32,7 +32,7 @@
     else if (G.s.fall) { pose = 'fall'; ph = -G.s.y * 0.5; }
     else if (G.s.stun > 0) { pose = 'stun'; ph = 1 - G.s.stun / C.STUN; }
     else if (!G.s.ground) pose = G.s.glide ? 'glide' : 'air';
-    else if (G.mode === 'goal') pose = G.s.vx < 0.4 ? 'win' : 'brake';
+    else if (G.mode === 'goal') pose = toMiddle() ? 'run' : G.s.vx < 0.4 ? 'win' : 'brake';   // 縦中央まで走ってから止まる
     else if (G.mode === 'fail') pose = G.s.vx < 0.4 ? 'lose' : 'brake';
     if (G.s.wait > 0 && Math.floor(G.clock * 16) % 2) return null;
     if (G.s.board && (pose === 'run' || pose === 'air' || pose === 'glide')) pose = 'skate';

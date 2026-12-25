@@ -6,7 +6,7 @@
 
   Object.assign(G, {
     // 進行
-    mode: null,          // map（ステージ選び）→ ready（出走前）→ count（3, 2, 1）→ run → goal か fail
+    mode: null,          // map（ステージ選び）→ ready（オプションを開いている間だけ止まる）→ count（3, 2, 1）→ run → goal か fail
     s: null,             // 物理の状態（sim.js の newState）
     clock: 0,            // 起動からの実時間（秒）
     tick: 0, endT: 0,    // 進めた回数、ゴール・時間切れからの時間
@@ -23,7 +23,7 @@
     // 主人公の予備動作・切り替わり動作（物理入力は遅らせず、短くキレのある補間と伸縮で表現）
     act: { type: '', t: 0, dur: 0 }, anim: null, zMove: 0, wasBrake: false,
     out: null,           // 時間切れで体から抜けた魂 { x, z, t: 抜けてからの実時間 }
-    go: false,           // 結果の画面で選んでいるもの（false もう一度、true マップへ）
+    go: false,           // 時間切れの札で選んでいるもの（false もう一度、true マップへ）
     fresh: 0,            // 開いたばかりで、まだマップで見せていないステージ（なければ 0）
     map: null,           // マップを開いているときだけ { pos: 主人公のいる所（ステージの番号。橋の上なら小数）, show: 開く場面の時間（なければ null） }
     veil: 0,             // 場面が変わるときの暗転（1 → 0）
@@ -56,10 +56,13 @@
   function endShow() { G.map.show = null; enter(G.fresh); G.fresh = 0; }   // 開く場面を終え、主人公を新しいステージへ歩かせる
   function depart() { reset(); G.veil = 1; }
   // ゴースト再生用の経過時間
-  const raceT = () => (G.mode === 'ready' || G.mode === 'count') ? 0 : G.mode === 'goal' ? G.result.time + G.endT : G.s.t;
+  const raceT = () => isWaiting() ? 0 : G.mode === 'goal' ? G.result.time + G.endT : G.s.t;
   // 残り時間（ゲーム内の秒）。ゴール後は、そのときの残り
   const remTime = () => G.mode === 'fail' ? 0 : Math.max(0, G.mode === 'goal' ? G.result.rem : course.limit - G.s.t);
+  const isWaiting = () => G.mode === 'ready' || G.mode === 'count';   // まだ走り出していない
   const isPowered = () => G.mode === 'run' && G.s.power > 0;   // ドリンクでパワーアップしている
+  // ゴール後に向かうコースの縦中央までの、残りの横移動（着いたら 0。奥が +）
+  const toMiddle = () => G.mode === 'goal' ? C.ROWS / 2 - G.s.z : 0;
   // 大きく出す残りの秒（5〜1）。出さないときは 0
   const lastSecs = () => { const n = Math.ceil(remTime() / C.PACE - 1e-9); return G.mode === 'run' && n <= 5 ? n : 0; };
   // 駅を通ったとき: 使った時間を控え、自己ベストの同じ駅との差を出す
@@ -80,9 +83,8 @@
     const old = G.best ? G.best.rem : null, isBest = old === null || G.s.finishRem > old;
     const ghost = G.best && G.best.rec ? G.best.ghost : null;
     const leadG = ghost === null || G.s.finishRem > G.best.ghostRem;
-    G.result = { time: G.s.finish, rem: G.s.finishRem, timer: course.limit - G.s.finishRem, old, isBest, ghost };
+    G.result = { time: G.s.finish, rem: G.s.finishRem, ghost };
     if (G.stage + 1 < stages.length && G.open <= G.stage) { unlock(G.stage + 1); G.fresh = G.stage + 1; }
-    G.go = !!G.fresh;
     if (isBest || leadG) {
       G.best = {
         rem: isBest ? G.s.finishRem : old,
@@ -100,5 +102,5 @@
     for (let k = 0; k < n; k++) G.parts.push({ x: G.s.x, y: G.s.y + 0.5, z: G.s.z, vx: G.s.vx * 0.5 + (Math.random() - 0.5) * 10, vy: Math.random() * 9, t: 0.6, c });
   }
 
-  Object.assign(RUN, { raceT, reset, openMap, pick, endShow, depart, triggerAct, dust, finish, fail, passStation, burst, isPowered, remTime, lastSecs });
+  Object.assign(RUN, { raceT, reset, openMap, pick, endShow, depart, triggerAct, dust, finish, fail, passStation, burst, isWaiting, isPowered, toMiddle, remTime, lastSecs });
 })(window.RUN);

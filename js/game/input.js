@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C } = SIM;
-  const G = RUN.G, V = RUN.V, { BTN, clamp, REACH, DEAD, cv, reset, openMap, pick, depart, cast, CAST } = RUN;
+  const G = RUN.G, V = RUN.V, { BTN, clamp, REACH, DEAD, cv, reset, openMap, pick, depart, cast, CAST, isWaiting } = RUN;
 
   // ---- 入力 ----
   const held = new Set();
@@ -32,8 +32,8 @@
     if (e.pointerType !== 'mouse') G.touch = true;
     const corner = G.touch ? BTN : BTN / V.u;
     if (fromRight < corner && y < corner) return SND.toggle();
-    if (G.mode === 'ready' && x < corner && y < corner) return down('O');
-    if (G.mode === 'ready' && !G.menu && x < corner * 2 && y < corner) return down('X');
+    if (isWaiting() && x < corner && y < corner) return down('O');
+    if (isWaiting() && !G.menu && x < corner * 2 && y < corner) return down('X');
     if (G.menu) {
       const i = [0, 1].find(n => { const b = RUN.menuBtn(n); return Math.abs(x * V.u - b.x) < b.w / 2 && Math.abs(y * V.u - b.y) < b.h / 2; });
       if (i !== undefined) return RUN.choose(i);
@@ -49,7 +49,7 @@
       if (who !== undefined) return change(who);
       return n < 0 ? undefined : n === G.stage ? down('j') : choose(n);
     }
-    if ((G.mode === 'goal' || G.mode === 'fail') && settled()) {
+    if (G.mode === 'fail' && settled()) {
       const i = [0, 1].findIndex(i => on(RUN.resultBtn(i)));
       if (i >= 0) { G.go = !!i; return down('j'); }
     }
@@ -76,12 +76,12 @@
     const brake = steer && x < -DEAD * 1.6 && -x > Math.abs(y);
     return { dx: brake ? -1 : steer || G.mode === 'run' ? 1 : 0, dz: steer && !brake && Math.abs(y) > DEAD ? -Math.sign(y) : 0, jump: taps.size > 0 };
   }
-  const settled = () => G.endT / C.PACE > (G.touch ? 1 : 0.5);   // 走りの勢いで押したものを、結果の画面で受け取らない
+  const settled = () => G.endT / C.PACE > (G.touch ? 1 : 0.5);   // 走りの勢いで押したものを、ゴール・時間切れのあとに受け取らない
   const choose = n => SND.play(pick(n) ? 'jump' : 'ditch');
   const change = n => { if (cast(n)) SND.play('board'); };   // 主人公を替える
   function down(k) {
-    if (k === 'X' && !G.menu) { if (G.mode === 'ready' || (G.mode === 'goal' || G.mode === 'fail') && settled()) openMap(); return; }
-    if (k === 'O' || k === 'X') { if (G.menu) G.menu = null; else if (G.mode === 'ready') G.menu = { sel: 0, armed: 0 }; return; }
+    if (k === 'X' && !G.menu) { if (isWaiting() || (G.mode === 'goal' || G.mode === 'fail') && settled()) { G.paused = false; openMap(); } return; }
+    if (k === 'O' || k === 'X') { if (G.menu) G.menu = null; else if (isWaiting()) { reset(); G.paused = false; G.menu = { sel: 0, armed: 0 }; } return; }   // 閉じると、3 から数え直す
     if (G.menu) {
       if (k === 'l' || k === 'r') { G.menu.sel = k === 'r' ? 1 : 0; G.menu.armed = 0; }
       else if (k === 'j') RUN.choose(G.menu.sel);
@@ -100,11 +100,11 @@
     if (k === 'R') return reset();
     if (G.mode === 'goal' || G.mode === 'fail') {
       if (!settled()) return;
-      if (k === 'j') { if (G.go) openMap(); else reset(); }
-      else if ((k === 'l' || k === 'r') && G.go !== (k === 'r')) { G.go = k === 'r'; SND.play('land'); }
+      if (k === 'j') { if (G.mode === 'goal' || G.go) openMap(); else reset(); }   // ゴール後は、待たずにマップへ
+      else if (G.mode === 'fail' && (k === 'l' || k === 'r') && G.go !== (k === 'r')) { G.go = k === 'r'; SND.play('land'); }
       return;
     }
-    if (k === 'j' && (G.mode === 'ready' || G.mode === 'run')) G.press = true;
+    if (k === 'j' && G.mode === 'run') G.press = true;
   }
 
   const pad = { on: false, l: 0, r: 0, u: 0, d: 0, j: 0, R: 0, O: 0 };

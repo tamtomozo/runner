@@ -1,10 +1,10 @@
-// 残り時間・地図・操作説明・結果などの画面表示
+// 残り時間・地図・操作説明などの画面表示
 (function (RUN) {
   'use strict';
   const { C, course, cell } = SIM;
   const G = RUN.G, V = RUN.V, {
-    COL, clamp, lerp, FONT, D, S, X, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, isPowered, lastSecs, remTime,
-    stick, taps, drawSoulIcon, drinkIcon, mapIcon, numeral, crown, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, gear, digits, gain, gainCol, SPLIT_SHOW, drawResult, drawMenu,
+    COL, clamp, lerp, FONT, D, S, X, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, isWaiting, isPowered, lastSecs, remTime,
+    stick, taps, stopwatch, drinkIcon, mapIcon, numeral, crown, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, gear, digits, gain, gainCol, SPLIT_SHOW, drawResult, drawMenu,
   } = RUN;
 
   // 床の下の帯
@@ -49,7 +49,7 @@
 
   function drawUI() {
     const top = V.fy - 4 * D, beat = Math.floor(G.clock * 2) % 2 === 0;
-    const cx = G.mode === 'goal' || G.mode === 'fail' ? V.W - 180 : V.W / 2;
+    const cx = G.mode === 'fail' ? V.W - 180 : V.W / 2;
 
     // ---- 残り5秒から、スタートの 3, 2, 1 と同じ場所・同じ大きさで数える。出たあとは薄くして、先の障害物が見えるようにする ----
     const n = lastSecs();
@@ -69,9 +69,9 @@
       }
       rr(borderC, -bw / 2 - 3, -bh / 2 - 3, bw + 6, bh + 6, 17);
       rr('#140F24', -bw / 2, -bh / 2, bw, bh, 14);
-      // 左アイコン（ふだんは魂で、残り5秒からは赤。パワーアップ中は「魂」の缶）
+      // 左アイコン（ふだんはストップウォッチで、針は制限時間で1周し、残り5秒からは赤。パワーアップ中は「魂」の缶）
       if (powered) drinkIcon(-bw / 2 + 27, 0, 0.95);
-      else drawSoulIcon(-bw / 2 + 27, 2, 0.72, urgent ? COL.blood : COL.boneShade);
+      else stopwatch(-bw / 2 + 27, 1, urgent ? COL.blood : COL.bone, 1 - rem / course.limit);
       // 残りの秒数
       const numC = urgent ? (beat ? COL.blood : '#FF8596') : COL.bone;
       digits(rem, 16, 1, 31, numC);
@@ -95,12 +95,12 @@
       g.restore();
     }
 
-    if (G.mode === 'ready') {   // ステージの番号と、自己ベスト
+    if (isWaiting()) {   // ステージの番号と、自己ベスト
       const bx = G.touch ? V.W / 2 - 24 : V.W / 2 - 250, by = G.touch ? 104 : 34, x = bx - (G.best ? 70 : -24);
       disc(COL.boneShade, x, by, 21); disc('#2A2046', x, by, 18); numeral(G.stage, x, by + 1, 25, COL.white);
       if (G.best) { crown(bx - 22, by - 1, COL.bone); digits(course.limit - G.best.rem, bx + 46, by + 1, 30, COL.bone); }
     }
-    if (G.mode === 'ready' && G.touch) {
+    if (isWaiting() && G.touch) {
       const q = clamp(V.u, 1, 1.7), y = top - 56 * q, move = Math.sin(G.clock * 3), up = move > 0.3, dn = move < -0.3;
       for (const side of [0, 1]) {
         g.save(); g.translate(V.W * (side ? 0.76 : 0.24), y); g.scale(q, q);
@@ -108,7 +108,7 @@
         else { arrow(-62, 0, Math.PI); arrow(-44, -42, -Math.PI / 2, up ? COL.soul : COL.bone); arrow(-44, 42, Math.PI / 2, dn ? COL.soul : COL.bone); finger(0, -14 - move * 22, up || dn); }
         g.restore();
       }
-    } else if (G.mode === 'ready') {
+    } else if (isWaiting()) {
       const x = cx - 100, y = top - 50;
       keycap(x, y - 48, 40); arrow(x, y - 48, -Math.PI / 2);
       keycap(x - 52, y, 40); arrow(x - 52, y, Math.PI);
@@ -133,7 +133,7 @@
       g.restore();
     }
 
-    if ((G.mode === 'goal' || G.mode === 'fail') && G.endT > 0.3) drawResult(beat);
+    if (G.mode === 'fail' && G.endT > 0.3) drawResult(beat);
     if (G.paused) {
       const y = top + 2 * D - 50;
       rr(COL.boneShade, cx - 53, y - 3, 106, 106, 26); rr('#140F24', cx - 50, y, 100, 100, 24);
@@ -153,7 +153,7 @@
       g.restore();
     }
     if (G.menu) drawMenu();
-    if (G.mode === 'ready') {
+    if (isWaiting()) {
       g.save(); g.translate(34 * q, 32 * q); g.scale(q, q);
       if (G.menu) { line(COL.bone, 6, [[-11, -11], [11, 11]]); line(COL.bone, 6, [[11, -11], [-11, 11]]); } else { gear(0, 0, c); mapIcon(68, 0, 1, c); }
       g.restore();

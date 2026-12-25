@@ -76,21 +76,12 @@
     g.fillText((v > 0 ? '−' : v < 0 ? '+' : '±') + Math.abs(v).toFixed(2), x, y);
   }
 
-  // 魂。残り時間の横に出す
-  function drawSoulIcon(x, y, sc, col) {
-    g.save(); g.translate(x, y); g.scale(sc, sc);
-    // 揺らめく人魂の涙滴シルエット
-    const sway = calm.matches ? 0 : Math.sin(G.clock * 7 + x * 0.05) * 2.5;
-    g.fillStyle = col || COL.soul;
-    g.beginPath();
-    g.moveTo(sway, -18);
-    g.quadraticCurveTo(13, -6, 11, 5);
-    g.arc(0, 5, 11, 0, Math.PI);
-    g.quadraticCurveTo(-13, -6, sway, -18);
-    g.closePath();
-    g.fill();
-    disc(COL.white, 0, 5, 5.2);
-    g.restore();
+  // ストップウォッチ。turn: 針の回り具合（0〜1 で1周）
+  function stopwatch(x, y, c, turn) {
+    const a = (turn - 0.25) * Math.PI * 2;
+    rr(c, x - 5, y - 19, 10, 5, 2); line(c, 4, [[x, y - 14], [x, y - 11]]); line(c, 4.5, [[x + 9.5, y - 10.5], [x + 12, y - 13]]);
+    disc(c, x, y + 2, 14); disc('#140F24', x, y + 2, 10.5);
+    line(c, 3, [[x, y + 2], [x + Math.cos(a) * 7, y + 2 + Math.sin(a) * 7]]); disc(c, x, y + 2, 2.4);
   }
   // 「魂」のエナジードリンク。パワーアップ中に、残り時間の横に出す
   function drinkIcon(x, y, s) {
@@ -99,5 +90,5 @@
     g.fillStyle = COL.soul; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 20px "Yu Gothic","Hiragino Sans","Noto Sans JP",sans-serif`; g.fillText('魂', 0, 1);
     g.restore();
   }
-  Object.assign(RUN, { drinkIcon, drawSoulIcon, lock, gain, gainCol, eye, trash, mapIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
+  Object.assign(RUN, { drinkIcon, stopwatch, lock, gain, gainCol, eye, trash, mapIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
 })(window.RUN);
