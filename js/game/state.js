@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C, course, stages, areaOf, newState } = SIM;
-  const G = RUN.G, { COL, INTRO, calm, camTarget, save, enter, unlock, sawIntro } = RUN;
+  const G = RUN.G, { COL, INTRO, ENDING, calm, camTarget, save, enter, unlock, sawIntro } = RUN;
 
   Object.assign(G, {
     // 進行
@@ -27,6 +27,7 @@
     fresh: 0,            // 開いたばかりで、まだマップで見せていないステージ（なければ 0）
     map: null,           // マップを開いているときだけ { pos: 主人公のいる所（ステージの番号。橋の上なら小数）, show: 開く場面の時間（なければ null）, cam: 映しているエリア（移る途中なら小数） }
     intro: null,         // 導入の間だけ { t: 始まってからの時間, wait: 3Dの読み込みを待った時間 }
+    ending: null,        // 結末の間だけ { t: 始まってからの時間 }
     wake: null,          // 導入のあと、マップで目を開けている間だけ、その時間
     veil: 0,             // 場面が変わるときの暗転（1 → 0）
     menu: null,          // オプションを開いているときだけ { sel, armed }
@@ -60,6 +61,13 @@
     if (G.intro.t < INTRO.OFFICE) { sawIntro(); G.intro.t = INTRO.OFFICE; }
     else { G.intro = null; openMap(); G.veil = 0; G.wake = 0; if (G.fresh) G.map.show = -INTRO.WAKE; }   // 開く場面は、目を開けてから
   }
+  // ---- 結末。最後のステージをゴールしたあと、マップへ戻る前に見せる。朝のオフィス → 最後の言葉 → マップ ----
+  function openEnding() { reset(); G.mode = 'ending'; G.ending = { t: 0 }; }
+  function nextEnding() {
+    if (G.ending.t < ENDING.OFFICE) G.ending.t = ENDING.OFFICE;
+    else { G.ending = null; openMap(); }
+  }
+  const leaveGoal = () => G.stage === stages.length - 1 ? openEnding() : openMap();   // ゴールのあとに進む先
   function pick(n) {
     if (!SIM.stages[n] || n > G.open || n === G.stage) return false;
     enter(n); return true;
@@ -113,5 +121,5 @@
     for (let k = 0; k < n; k++) G.parts.push({ x: G.s.x, y: G.s.y + 0.5, z: G.s.z, vx: G.s.vx * 0.5 + (Math.random() - 0.5) * 10, vy: Math.random() * 9, t: 0.6, c });
   }
 
-  Object.assign(RUN, { raceT, reset, openIntro, nextIntro, openMap, pick, endShow, depart, triggerAct, dust, finish, fail, passStation, burst, isWaiting, isPowered, toMiddle, remTime, lastSecs });
+  Object.assign(RUN, { raceT, reset, openIntro, nextIntro, openEnding, nextEnding, leaveGoal, openMap, pick, endShow, depart, triggerAct, dust, finish, fail, passStation, burst, isWaiting, isPowered, toMiddle, remTime, lastSecs });
 })(window.RUN);

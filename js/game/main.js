@@ -3,9 +3,9 @@
   'use strict';
   const { C, course, cell, rowOf } = SIM;
   const G = RUN.G, V = RUN.V, {
-    D, SH, S, clamp, lerp, calm, S3, rise, cv, in3d, camTarget, Y, g, pen, resize, ghostAt, openIntro, raceT,
+    D, SH, S, clamp, lerp, calm, S3, rise, cv, in3d, camTarget, Y, g, pen, resize, ghostAt, openIntro, openEnding, raceT,
     remTime, isPowered, pollPad, update, drawSky, drawBand,
-    drawEffects, armed, drawTrack, drawUI, drawWorld, COL, scene3d, heroMarks, drawIntro, drawWake, INTRO,
+    drawEffects, armed, drawTrack, drawUI, drawWorld, COL, scene3d, heroMarks, drawIntro, drawEnding, drawWake, INTRO,
   } = RUN;
 
   S3.setup({ S, D, SH, VY: rise(0.72) / 0.72 });
@@ -14,10 +14,11 @@
   let warm = false;
   function render(dt, ms) {
     G.veil = Math.max(0, G.veil - ms / 280);
-    if (G.mode === 'map' || G.mode === 'intro') {
+    if (G.mode === 'map' || G.mode === 'intro' || G.mode === 'ending') {
       if (in3d() && !warm) { warm = true; S3.draw(scene3d(0, 0, 0), 0); }   // 走り出してから止まらないよう、マップの裏で1回描いておく
       g.setTransform(V.k, 0, 0, V.k, 0, 0);
       if (G.mode === 'intro') return drawIntro(dt);
+      if (G.mode === 'ending') return drawEnding(dt);
       drawWorld(dt); drawVeil();
       if (G.wake !== null) { drawWake(G.wake); G.wake += ms / 1000; if (G.wake >= INTRO.WAKE) G.wake = null; }
       return;
@@ -72,14 +73,14 @@
     requestAnimationFrame(frame);
   }
 
-  resize(); openIntro(); requestAnimationFrame(frame);
+  resize(); (new URLSearchParams(location.search).has('ending') ? openEnding : openIntro)(); requestAnimationFrame(frame);
   window.GAME = {
     get state() {
       return {
         mode: G.mode, who: G.who, stage: G.stage, open: G.open, count: G.countNum, winT: G.winT, paused: G.paused, touch: G.touch, ghostOn: G.ghostOn, menu: G.menu, armed: !!armed(), hasGhost: !!(G.best && G.best.rec), ghostTime: G.best && G.best.ghost,
         x: G.s.x, y: G.s.y, z: G.s.z, vx: G.s.vx, t: G.s.t, rem: remTime(), power: G.s.power, powered: isPowered(),
         drinks: G.s.drinks.length, board: G.s.board, glide: G.s.glide, glideT: G.s.glideT, reap: G.s.reap, swing: G.s.swing,
-        sliced: G.s.sliced.length, smashed: G.s.smashed.length, out: G.out, go: G.go, map: G.map, intro: G.intro, wake: G.wake, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
+        sliced: G.s.sliced.length, smashed: G.s.smashed.length, out: G.out, go: G.go, map: G.map, intro: G.intro, ending: G.ending, wake: G.wake, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
         ghost: ghostAt()
       };
     },

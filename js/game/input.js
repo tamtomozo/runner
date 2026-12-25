@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C } = SIM;
-  const G = RUN.G, V = RUN.V, { BTN, clamp, REACH, DEAD, cv, reset, openMap, pick, depart, cast, CAST, isWaiting } = RUN;
+  const G = RUN.G, V = RUN.V, { BTN, clamp, REACH, DEAD, cv, reset, openMap, leaveGoal, pick, depart, cast, CAST, isWaiting } = RUN;
 
   // ---- 入力 ----
   const held = new Set();
@@ -31,7 +31,7 @@
     SND.unlock();
     const x = e.clientX, y = e.clientY, fromRight = innerWidth - x;
     if (e.pointerType !== 'mouse') G.touch = true;
-    if (G.mode === 'intro') return down('j');
+    if (G.mode === 'intro' || G.mode === 'ending') return down('j');
     const corner = G.touch ? BTN : BTN / V.u;
     if (fromRight < corner && y < corner) return SND.toggle();
     if (isWaiting() && x < corner && y < corner) return down('O');
@@ -85,7 +85,8 @@
   const change = n => { if (cast(n)) SND.play('board'); };   // 主人公を替える
   function down(k) {
     if (G.mode === 'intro') return RUN.nextIntro();
-    if (k === 'X' && !G.menu) { if (isWaiting() || (G.mode === 'goal' || G.mode === 'fail') && settled()) { G.paused = false; openMap(); } return; }
+    if (G.mode === 'ending') { if (G.ending.t > 0.8) RUN.nextEnding(); return; }   // ゴール前後の連打では飛ばさない
+    if (k === 'X' && !G.menu) { if (isWaiting() || (G.mode === 'goal' || G.mode === 'fail') && settled()) { G.paused = false; if (G.mode === 'goal') leaveGoal(); else openMap(); } return; }
     if (k === 'O' || k === 'X') { if (G.menu) G.menu = null; else if (isWaiting()) { reset(); G.paused = false; G.menu = { sel: 0, armed: 0 }; } return; }   // 閉じると、3 から数え直す
     if (G.menu) {
       if (k === 'l' || k === 'r') { G.menu.sel = k === 'r' ? 1 : 0; G.menu.armed = 0; }
@@ -105,7 +106,7 @@
     if (k === 'R') return reset();
     if (G.mode === 'goal' || G.mode === 'fail') {
       if (!settled()) return;
-      if (k === 'j') { if (G.mode === 'goal' || G.go) openMap(); else reset(); }   // ゴール後は、待たずにマップへ
+      if (k === 'j') { if (G.mode === 'goal') leaveGoal(); else if (G.go) openMap(); else reset(); }   // ゴール後は、待たずに次へ
       else if (G.mode === 'fail' && (k === 'l' || k === 'r') && G.go !== (k === 'r')) { G.go = k === 'r'; SND.play('land'); }
       return;
     }

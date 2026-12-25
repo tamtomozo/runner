@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C, course, cell, rowOf, areaOf, step } = SIM;
-  const G = RUN.G, { COL, STOP, calm, clamp, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, isPowered, toMiddle, lastSecs, endShow, openMap, SHOW, INTRO, WIN_SHOW, nextIntro, in3d, read } = RUN;
+  const G = RUN.G, { COL, STOP, calm, clamp, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, isPowered, toMiddle, lastSecs, endShow, leaveGoal, nextEnding, SHOW, INTRO, ENDING, WIN_SHOW, nextIntro, in3d, read } = RUN;
 
   // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
   function tumbled(was) {
@@ -24,6 +24,11 @@
     if (was < INTRO.OFFICE && !in3d()) { o.wait += dt; if (o.wait >= 3) o.t = INTRO.OFFICE; return; }
     o.t += dt;
     if (was < INTRO.OFFICE ? o.t >= INTRO.OFFICE : o.t >= INTRO.OFFICE + INTRO.TITLE) { o.t = was; nextIntro(); }
+  }
+  function updateEnding() {
+    const o = G.ending, was = o.t; o.t += C.DT / C.PACE;
+    if (was < ENDING.OFFICE && o.t >= ENDING.OFFICE) SND.play('station');
+    if (o.t >= ENDING.OFFICE + ENDING.TITLE) nextEnding();
   }
   // マップ: 開く場面を進め、主人公を選んだステージまで歩かせる
   function updateMap() {
@@ -47,6 +52,7 @@
   function update() {
     let i = read(); i.press = G.press; G.press = false;
     if (G.mode === 'intro') return updateIntro();
+    if (G.mode === 'ending') return updateEnding();
     if (G.mode === 'map') return updateMap();
     if (G.mode === 'ready') {
       if (G.menu) return;   // オプションを閉じるまで待つ
@@ -95,7 +101,7 @@
         } else if (G.mode === 'goal') {
           if (G.wasBrake) { G.wasBrake = false; triggerAct('winIn', 0.10); }
           G.winT += C.DT / C.PACE;
-          if (G.winT >= WIN_SHOW) return openMap();
+          if (G.winT >= WIN_SHOW) return leaveGoal();
           if (!G.winBurst && G.winT >= 0.10) {
             G.winBurst = true;
             G.hops.push({ x: G.s.x, z: G.s.z, t: 0, n: 6 });

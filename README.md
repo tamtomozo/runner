@@ -1,6 +1,6 @@
 # 帰りたい
 
-- `index.html` … ゲーム本体。`index.html?fps` で1秒あたりの描画回数を表示。WebGL が使えない端末では遊べず、その案内を出す。`index.html?intro` で、導入を毎回オフィスの場面から見られる
+- `index.html` … ゲーム本体。`index.html?fps` で1秒あたりの描画回数を表示。WebGL が使えない端末では遊べず、その案内を出す。`index.html?intro` で、導入を毎回オフィスの場面から、`index.html?ending` で、結末をすぐに見られる
 
 ビルドは不要。HTML を開けばそのまま動く。
 
@@ -22,6 +22,7 @@
 | 制限時間 | `js/sim.js` の `STAGES` の `limit`（ステージごとの秒数） |
 | ステージを選ぶマップ、時間切れの札 | 絵は `js/draw2d/map.js`（島の位置は `WIDE` `TALL`、エリアごとの色は `TONES`、エリアを移る矢印は `areaBox` `drawAreas`）。`STAGES` に足せば、エリアもマップに増える。選ぶ・出発する処理は `js/game/state.js` の `openMap` `pick` `depart`、次が開く場面の長さは `js/game/config.js` の `SHOW`、ゴールしてからマップへ移るまでの長さは `WIN_SHOW`、開いたステージの保存は `js/game/record.js` |
 | 導入（オフィスで居眠り → 題名 → 目を開けると地獄） | 絵と題名は `js/draw2d/intro.js`、場面の長さは `js/game/config.js` の `INTRO`、進める処理は `js/game/state.js` の `openIntro` `nextIntro`。オフィスは初回だけで、見たかどうかの保存は `js/game/record.js` の `sawIntro` |
+| 結末（最後のステージのゴール後。朝のオフィスで目を覚ます → 出ていく →「帰ろう」） | 絵と言葉は `js/draw2d/intro.js` の `drawEnding`（動きの時刻は `RISE`）、場面の長さは `js/game/config.js` の `ENDING`、進める処理は `js/game/state.js` の `openEnding` `nextEnding` `leaveGoal` |
 | ドリンクのパワーアップ | 長さと速さは `js/sim.js` の `POWER_DUR` `POWER_RUN`、置き場所は `STAGES` の `o`、なぎ倒したハードルの飛び方は `js/draw3d/hurdles.js` の `fling`、残りの表示は `js/draw2d/ui.js` |
 | 時間切れ（魂が抜ける場面） | 倒れるところは `js/game/update.js` の `stayDown`、昇る魂の動きは `js/draw2d/hero.js` の `soulLook`、体とつなぐ尾は `js/draw3d/hero.js` の `layCord`、残り何秒から数えるかは `js/game/state.js` の `lastSecs`、大きな数字は `js/draw2d/ui.js` の `bigCount`（スタートの 3, 2, 1 と共通） |
 | ドリンクの缶の形と色 | 形は `tools/build_stage.py` の `drink`、置き方と後光は `js/draw3d/items.js`、残り時間の横に出る「魂」の缶は `js/draw2d/icons.js` の `drinkIcon` |
