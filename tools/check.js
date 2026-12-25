@@ -54,6 +54,11 @@ module.exports = { beam, HOLD };
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 if (!isMainThread && workerData && workerData.check) {
   S.setStage(workerData.stage);
+  if (workerData.route) {   // 分かれ道の片方だけを、前後に助走を付けて抜き出す。もう片方は、入り口の少し先から穴でふさぐ
+    const [[a, b], side] = workerData.route, lead = '.'.repeat(12), n = b - a;
+    const rows = course.rows.map((q, r) => lead + ((r > 1) === (side === 'back') ? q.slice(a, b) : '.'.repeat(4) + '_'.repeat(n - 6) + '..') + lead);
+    Object.assign(course, { rows, stations: [], length: rows[0].length });
+  }
   const r = beam(workerData.ban.includes('fall') ? 400 : 150, workerData.ban, workerData.want);
   parentPort.postMessage(r && { time: r.time, rem: r.rem, hits: r.hits, sliced: r.sliced, smashed: r.smashed, drinks: r.drinks, boards: r.boards });
 } else if (require.main === module) {
@@ -139,10 +144,12 @@ if (!isMainThread && workerData && workerData.check) {
   }
   const plain = ['hop', 'boost', 'board', 'glide', 'hit', 'fall'];
   const jobs = list.flatMap(n => [['normal            ', [...plain, 'drink']], ['normal + drinks   ', plain, 25], ['no hop            ', ['hop', 'drink']], ['near best         ', ['drink']], ['near best + drinks', [], 12]].map(j => [n, ...j]));
+  for (const n of list) for (const f of stages[n].forks) for (const side of ['back', 'front']) for (const [name, ban] of [['careful', ['hop', 'boost', 'glide', 'hit', 'fall']], ['best   ', ['hit', 'fall']]])
+    jobs.push([n, `fork at ${f[0]} ${side.padEnd(5)} ${name}`, ban, 0, [f, side]]);   // 分かれ道の、ルートごとの時間
   const next = () => {
     const job = jobs.shift(); if (!job) return;
-    const [stage, name, ban, want] = job;
-    new Worker(__filename, { workerData: { check: true, stage, ban, want } })
+    const [stage, name, ban, want, route] = job;
+    new Worker(__filename, { workerData: { check: true, stage, ban, want, route } })
       .on('message', r => { console.log('stage', stage + 1, name, r ? (r.time / C.PACE).toFixed(2) + 's rem ' + (r.rem / C.PACE).toFixed(2) + 's hits ' + r.hits + ' sliced ' + r.sliced + ' smashed ' + r.smashed + ' drinks ' + r.drinks + ' boards ' + r.boards : 'UNFINISHED'); next(); });
   };
   for (let k = 0; k < 3; k++) next();   // メモリの少ないパソコンでも落ちないよう、同時に走らせるのは3本まで

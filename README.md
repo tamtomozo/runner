@@ -17,6 +17,7 @@
 | 主人公の選択 | マップの札は `js/draw2d/map.js` の `castBox` `drawCast`、マップの主人公を3Dで描くところは同じファイルの `shoot` と `js/draw3d/stage.js` の `portraits`、選ぶ操作は `js/game/input.js` の `change`、保存は `js/game/record.js` の `cast`。`G.who` が 0 ならサラリーマン、1 ならOL。性能と記録は共通 |
 | OLの動き（上を向いた顔、ぶらぶらする手足） | `js/game/pose.js` の `limpPose` |
 | 主人公の顔と服 | `tools/build_stage.py` の `hero_`（サラリーマン）と `ol_`（OL）で始まる関数。コースとマップで同じ3Dモデルを使う。オプションに出るゴーストの印は `js/draw2d/figure.js` |
+| 分かれ道（沼と骨ボード / ドリンクとハードル・穴） | `js/sim.js` の `fork`。`node tools/check.js` の「fork at」の行に、ルートごとの時間が出る |
 | 自己ベスト、ゴースト | `js/game/record.js` |
 | 駅ごと、区間ごとの自己ベストとの差 | 計算は `js/game/state.js` の `passStation` と `segmentGains`、表示は `js/draw2d/ui.js` |
 | 制限時間 | `js/sim.js` の `STAGES` の `limit`（ステージごとの秒数） |
@@ -46,6 +47,6 @@
 
 ## 確認
 
-`node tools/check.js` … ステージごとに、完走できるか、そのタイムと残り時間を確認する（全9ステージで約4分）。配置や物理を変えたら実行する。`node tools/check.js 2` なら走りの計測はステージ2だけ
+`node tools/check.js` … ステージごとに、完走できるか、そのタイムと残り時間を確認する（全9ステージで約6分）。配置や物理を変えたら実行する。`node tools/check.js 2` なら走りの計測はステージ2だけ
 
 `vendor/three.js` を作り直す手順は `tools/three-entry.js` に書いてある
