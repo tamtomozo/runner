@@ -126,7 +126,7 @@
       g.restore();
     }
 
-    if (G.mode === 'fail' && G.endT > 0.3) drawResult(beat);
+    if (G.mode === 'fail' && G.endT > 0.3) drawResult();
     if (G.paused) {
       const y = top + 2 * D - 50;
       rr(COL.boneShade, cx - 53, y - 3, 106, 106, 26); rr('#140F24', cx - 50, y, 100, 100, 24);

@@ -3,7 +3,7 @@
   'use strict';
   const { stages } = SIM;
   const G = RUN.G, V = RUN.V, {
-    CAST, COL, FONT, D, SHOW, clamp, lerp, calm, g, poly, line, disc, rr, figure, crown, digits, retryIcon, mapIcon, jumpKey, arrow, lock,
+    CAST, COL, FONT, D, SHOW, clamp, lerp, calm, g, poly, line, disc, rr, figure, crown, digits, retryIcon, mapIcon, arrow, lock,
   } = RUN;
 
   const numeral = (n, x, y, size, c) => { g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText(n + 1, x, y); };
@@ -125,11 +125,11 @@
 
   // ---- 時間切れの札。もう一度か、マップへ戻るかを選ばせる ----
   function panel() {
-    const top = V.fy - 4 * D, h = 98 + (G.touch ? 0 : 42), over = top - 130 - h;
+    const top = V.fy - 4 * D, h = 98, over = top - 130 - h;
     return { h, cx: V.W - 180, y: over > 100 ? over : top + 2 * D - h / 2 };
   }
   const resultBtn = i => { const p = panel(); return { x: p.cx + (i ? 76 : -76), y: p.y + 49, w: 140, h: 76 }; };
-  function drawResult(beat) {
+  function drawResult() {
     const { h, cx, y } = panel();
     rr(COL.boneShade, cx - 165, y - 5, 330, h + 10, 25); rr('#140F24', cx - 160, y, 320, h, 20);
     for (const i of [0, 1]) {
@@ -138,7 +138,6 @@
       rr(on ? COL.blood : '#2A2046', b.x - 67, b.y - 35, 134, 70, 16);
       if (i) mapIcon(b.x, b.y, 1.35, COL.bone); else retryIcon(b.x, b.y, 18, COL.bone);
     }
-    if (!G.touch) jumpKey(cx, y + h - 27, beat);
   }
 
   Object.assign(RUN, { numeral, islandBox, castBox, drawWorld, resultBtn, drawResult });

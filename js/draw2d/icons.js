@@ -2,13 +2,9 @@
 (function (RUN) {
   'use strict';
   const { C } = SIM;
-  const G = RUN.G, { COL, FONT, g, poly, line, disc, rr, calm, pad } = RUN;
+  const G = RUN.G, { COL, FONT, g, poly, line, disc, rr, calm } = RUN;
 
   // ---- 図記号 UI（ゴシック・ダーク調） ----
-  function keycap(x, y, w, hot) {
-    rr(COL.boneShade, x - w / 2 - 3, y - 20, w + 6, 44, 10);
-    rr(hot ? COL.blood : '#1D172E', x - w / 2, y - 17, w, 34, 8);
-  }
   function arrow(x, y, a, c) {
     g.save(); g.translate(x, y); g.rotate(a);
     line(c || COL.bone, 4.5, [[-8, 0], [8, 0]]); line(c || COL.bone, 4.5, [[2, -6], [8, 0], [2, 6]]);
@@ -20,11 +16,6 @@
     for (let i = 0; i <= 10; i++) p.push([x - 28 + i * 5.6, y - Math.sin(i / 10 * Math.PI) * 26]);
     line(COL.bone, 4.5, p);
     line(COL.soul, 4, [[x + 16, y - 9], [x + 28, y - 1], [x + 31, y - 14]]);
-  }
-  function jumpKey(x, y, hot) {
-    if (G.touch) finger(x, y - 12, hot);
-    else if (pad.on) { disc(COL.boneShade, x, y, 21); disc(hot ? COL.blood : '#1D172E', x, y, 18); disc(COL.bone, x, y, 6); }
-    else { keycap(x, y, 130, hot); line(COL.bone, 4, [[x - 24, y - 1], [x - 24, y + 6], [x + 24, y + 6], [x + 24, y - 1]]); }
   }
   function finger(x, y, hot) {
     disc(COL.boneShade, x, y + 6, hot ? 25 : 21); disc(hot ? COL.blood : '#1D172E', x, y + 6, hot ? 22 : 18);
@@ -90,5 +81,5 @@
     g.fillStyle = COL.soul; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 20px "Yu Gothic","Hiragino Sans","Noto Sans JP",sans-serif`; g.fillText('魂', 0, 1);
     g.restore();
   }
-  Object.assign(RUN, { drinkIcon, stopwatch, lock, gain, gainCol, eye, trash, mapIcon, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
+  Object.assign(RUN, { drinkIcon, stopwatch, lock, gain, gainCol, eye, trash, mapIcon, arrow, jumpArc, finger, retryIcon, crown, gear, digits });
 })(window.RUN);
