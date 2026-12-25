@@ -45,6 +45,6 @@
 
 ## 確認
 
-`node tools/check.js` … ステージごとに、完走できるか、そのタイムと残り時間を確認する（全6ステージで約3分）。配置や物理を変えたら実行する。`node tools/check.js 2` なら走りの計測はステージ2だけ
+`node tools/check.js` … ステージごとに、完走できるか、そのタイムと残り時間を確認する（全9ステージで約4分）。配置や物理を変えたら実行する。`node tools/check.js 2` なら走りの計測はステージ2だけ
 
 `vendor/three.js` を作り直す手順は `tools/three-entry.js` に書いてある
