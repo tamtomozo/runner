@@ -2,34 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C } = SIM;
-  const G = RUN.G, { COL, FONT, g, poly, line, disc, rr, isFrozen, pad } = RUN;
-
-  // 下部マップ用：追走する死神ミニアイコン（フード＋骸骨＋大鎌）
-  function trainIcon(x, y) {
-    // 後ろへなびくマント
-    poly('#251B3B', x - 16, y + 6, x - 4, y - 9, x + 6, y - 2, x + 2, y + 8);
-    // フードと骸骨
-    disc(COL.ink, x, y - 2, 8.5);
-    disc(COL.bone, x + 1.5, y - 2, 5);
-    disc(isFrozen() ? COL.soul : COL.blood, x + 3.2, y - 2.5, 2);
-    // ミニ大鎌
-    line(COL.boneShade, 2, [[x - 6, y + 7], [x + 9, y - 10]]);
-    g.strokeStyle = isFrozen() ? COL.soul : COL.metal; g.lineWidth = 2.5;
-    g.beginPath(); g.moveTo(x + 9, y - 10); g.quadraticCurveTo(x + 17, y - 6, x + 14, y + 4); g.stroke();
-  }
-
-  // 死神の顔
-  function portrait(x, y, s, col) {
-    g.save(); g.translate(x, y); g.scale(s, s);
-    const hood = [-31, 27, -27, -12, -9, -31, 13, -29, 28, -9, 27, 25, 9, 32, -14, 32];
-    poly('#33264F', ...hood);
-    line(col, 2.5, [...Array(9).keys()].map(i => [hood[i % 8 * 2], hood[i % 8 * 2 + 1]]), 0.8);
-    disc(COL.ink, 4, 3, 19);
-    disc(COL.bone, 7, 0, 13); poly(COL.bone, -1, 7, 17, 7, 14, 19, 2, 19);
-    for (const o of [4, 9, 13]) line(COL.ink, 1.6, [[o - 1, 13], [o - 1, 19]]);
-    for (const o of [2, 13]) { disc(COL.ink, o, 0, 4.6); disc(col, o + 0.6, 0, 3); }
-    g.restore();
-  }
+  const G = RUN.G, { COL, FONT, g, poly, line, disc, rr, calm, pad } = RUN;
 
   // ---- 図記号 UI（ゴシック・ダーク調） ----
   function keycap(x, y, w, hot) {
@@ -81,6 +54,20 @@
   function digits(t, x, y, size, c) {
     g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText((t / C.PACE).toFixed(2), x, y);
   }
+  // マップ: 点をつないだ道
+  function mapIcon(x, y, s, c) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    line(c, 4, [[-15, 9], [0, -9], [15, 6]]); for (const [a, b] of [[-15, 9], [0, -9], [15, 6]]) disc(c, a, b, 6.5);
+    g.restore();
+  }
+  // 錠。lift: 0 で閉じ、1 で掛け金が外れる
+  function lock(x, y, s, c, lift) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.strokeStyle = c; g.lineWidth = 5; g.lineCap = 'round';
+    g.save(); g.translate(0, -4 - lift * 7); g.rotate(-lift * 0.25); g.beginPath(); g.arc(0, -5, 9, Math.PI, 0); g.lineTo(9, 3 - lift * 5); g.moveTo(-9, -5); g.lineTo(-9, 3); g.stroke(); g.restore();
+    rr(c, -15, -2, 30, 23, 5); disc('#140F24', 0, 7, 3.6); line('#140F24', 3, [[0, 8], [0, 14]]);
+    g.restore();
+  }
   // 自己ベストとの差。d は縮めた時間。速ければ青緑の −、遅ければ赤の + で出す（記録は時間なので、小さいほどよい）
   const gainCol = d => { const v = Math.round(d / C.PACE * 100); return v > 0 ? COL.soul : v < 0 ? '#FF5A70' : COL.bone; };
   function gain(d, x, y, size) {
@@ -89,5 +76,21 @@
     g.fillText((v > 0 ? '−' : v < 0 ? '+' : '±') + Math.abs(v).toFixed(2), x, y);
   }
 
-  Object.assign(RUN, { gain, gainCol, eye, trash, trainIcon, portrait, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
+  // 魂。残り時間の横に出す
+  function drawSoulIcon(x, y, sc, col) {
+    g.save(); g.translate(x, y); g.scale(sc, sc);
+    // 揺らめく人魂の涙滴シルエット
+    const sway = calm.matches ? 0 : Math.sin(G.clock * 7 + x * 0.05) * 2.5;
+    g.fillStyle = col || COL.soul;
+    g.beginPath();
+    g.moveTo(sway, -18);
+    g.quadraticCurveTo(13, -6, 11, 5);
+    g.arc(0, 5, 11, 0, Math.PI);
+    g.quadraticCurveTo(-13, -6, sway, -18);
+    g.closePath();
+    g.fill();
+    disc(COL.white, 0, 5, 5.2);
+    g.restore();
+  }
+  Object.assign(RUN, { drawSoulIcon, lock, gain, gainCol, eye, trash, mapIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
 })(window.RUN);

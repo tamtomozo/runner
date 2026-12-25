@@ -1,8 +1,8 @@
 // 1ステップ進める。物理（sim.js）の結果から音と演出を出す
 (function (RUN) {
   'use strict';
-  const { C, course, cell, rowOf, step, hunt } = SIM;
-  const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, trainClock, finish, fail, passStation, burst, STRIKE, read } = RUN;
+  const { C, course, cell, rowOf, step } = SIM;
+  const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, lastSecs, endShow, SHOW, read } = RUN;
 
   // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
   function tumbled(was) {
@@ -11,14 +11,30 @@
     if (was > 0 && G.s.stun <= 0 && G.s.ground) { triggerAct('getup', 0.24); dust(6, COL.boneShade); }
   }
 
-  // 大鎌を受けたら、倒れたまま起き上がらない
+  // 時間切れ: 倒れたまま起き上がらず、体から魂が抜けて昇っていく
   function stayDown() {
-    if (G.mode === 'fail' && G.endT / C.PACE >= STRIKE && !G.s.fall) G.s.stun = Math.max(G.s.stun, C.STUN * (1 - RUN.SLAM) * 0.97);
+    if (G.mode !== 'fail' || G.s.fall) return;
+    const LAID = C.STUN * (1 - RUN.SLAM) * 0.97;   // 背中が地面に着いた直後
+    G.s.stun = Math.max(G.s.stun, LAID);
+    if (!G.out && G.s.ground && G.s.wait <= 0 && G.s.stun <= LAID) { G.out = { x: G.s.x, z: G.s.z, t: 0 }; SND.play('leave'); burst(12, COL.soul); }
+  }
+  // マップ: 開く場面を進め、主人公を選んだステージまで歩かせる
+  function updateMap() {
+    const m = G.map, dt = C.DT / C.PACE, was = m.show;
+    if (was !== null) {
+      m.show += dt;
+      if (was < SHOW.LOCK && m.show >= SHOW.LOCK) SND.play('station');
+      if (m.show >= SHOW.END) endShow();
+      return;
+    }
+    const d = G.stage - m.pos; m.pos += Math.sign(d) * Math.min(Math.abs(d), dt * Math.max(1.3, Math.abs(d) * 2));
   }
 
   // ---- 更新 ----
+  let lastN = 0;   // 前のコマで出していた残りの秒
   function update() {
     let i = read(); i.press = G.press; G.press = false;
+    if (G.mode === 'map') return updateMap();
     if (G.mode === 'ready') {
       if (G.menu) return;
       if (i.dx > 0 || i.dz || i.press) {
@@ -42,15 +58,11 @@
       }
     }
     if (G.mode === 'goal' || G.mode === 'fail') {
-      const was = raceT(), wasTr = trainClock(), wasEnd = G.endT / C.PACE; G.endT += C.DT;
-      if (G.mode === 'fail' && wasEnd < STRIKE && G.endT / C.PACE >= STRIKE) {   // 大鎌が振り下ろされる
-        SND.play('scythe'); SND.play('fail'); G.shake = 0.9; if (!G.s.fall) G.s.stun = C.STUN;
-        G.slashes.push({ x: G.s.x, y: G.s.y + 0.5, z: G.s.z, t: 0 }); burst(16, COL.blood); burst(8, COL.bone);
-      }
+      const was = raceT(); G.endT += C.DT;
+      if (G.out) G.out.t += C.DT / C.PACE;
       if (G.mode === 'goal') {
         const passed = t => was < t && raceT() >= t;
         if (G.ghostOn && G.result.ghost && passed(G.result.ghost)) SND.play('respawn');
-        if (wasTr < G.reaper.at && trainClock() >= G.reaper.at) SND.play('station');
         if (!G.s.ground) G.s.vx = Math.min(G.s.vx, 9);
       }
       i = { dx: 0, dz: 0, jump: false, press: false }; G.zMove = 0;
@@ -127,12 +139,15 @@
     if (G.s.reap > 0 && G.tick % 9 === 0 && !G.s.fall) {
       G.parts.push({ x: G.s.x + 0.15, y: G.s.y + 0.65, z: G.s.z, vx: G.s.vx * 0.2 - 1, vy: 2 + Math.random() * 3, t: 0.35, c: G.tick % 18 === 0 ? COL.blood : COL.soul });
     }
-    if (G.mode === 'run') {   // 追いつかれたら 3, 2, 1。引き離せば助かり、0 で刈られる
-      const count = () => Math.ceil(G.reaper.left / C.PACE), was = count(), e = hunt(G.reaper, G.s.trainT, G.s.x), n = count();
-      if (e === 'caught') { SND.play('reveal'); G.shake = 0.5; }
-      if (e === 'free') { SND.play('respawn'); burst(14, COL.soul); G.hops.push({ x: G.s.x, z: G.s.z, t: 0, n: 5 }); }
-      if (e === 'reaped') fail();
-      else if (n && n !== was) SND.play('tick', n);
+    if (G.mode === 'run') {   // 残り5秒から数え、0 で魂が抜ける
+      const n = lastSecs();
+      if (n && n !== lastN) SND.play('tick', n);
+      lastN = n;
+      if (G.s.timer >= course.limit) {
+        fail(); SND.play('fail'); G.shake = 0.6;
+        if (!G.s.fall) G.s.stun = C.STUN;
+        if (G.s.board) { G.s.board = false; G.loose = { x: G.s.x, y: Math.max(G.s.y, 0.2), z: G.s.z, vx: 11, vy: 7, a: 0, va: 9, t: 1.2 }; }
+      }
     }
   }
 

@@ -1,12 +1,12 @@
 // 3D描画の共通部分: 部品の入れ物（kits）と、置く・ずらす・色を付ける道具
 //
 // 3D描画のファイルは window.STAGE3D（中では S3）を通してつながる。ゲーム側から呼ぶのは setup / resize / draw だけ
-//   S3.ready  使えないとき（WebGL なし・読み込み前・途中で失われた）は false で、ゲーム側が全部2Dで描く
+//   S3.ready  使えないとき（WebGL なし・読み込み前・途中で失われた）は false で、ゲーム側は使えるまで待つ
 //   S3.V      描画の状態: P = 1マスの寸法、W, H, fy = 画面、winA, winB = 部品を並べてある範囲（列）
 window.STAGE3D = {
   ready: false, V: {},
   sky: document.getElementById('sky').getContext('2d'),   // 奥のキャンバス。空はゲーム側が2Dで描く
-  hero: null,                                             // 主人公の頭と首の画面上の位置
+  hero: null,                                             // 主人公の首の画面上の位置
 };
 (function (S3) {
   'use strict';
@@ -26,9 +26,8 @@ window.STAGE3D = {
   V.P = null; V.W = 960; V.H = 540; V.fy = 466;
   V.renderer = null; V.scene = null; V.camera = null; V.hemi = null; V.moon = null; V.loaded = false;
   const kits = {}, rigs = {}, time = { value: 0 };
-  const reap = { t: { value: 0 }, rim: { value: new T.Color() }, ice: { value: 0 } };   // 死神の材質が共有する値
   const portalC = { value: new T.Color() }, mistC = { value: new T.Color() };
-  const heroRim = { value: new T.Color() }, heroLens = { value: new T.Color() }, heroScale = { value: new T.Vector3(1, 1, 1) }, ghostC = { value: new T.Color() };
+  const heroRim = { value: new T.Color() }, heroLens = { value: new T.Color() }, heroScale = { value: new T.Vector3(1, 1, 1) }, ghostC = { value: new T.Color() }, soulOn = { value: 0 };
   V.winA = NaN; V.winB = NaN;
   const C3 = h => new T.Color(h);
   const SOUL = C3('#5EF2E8'), BLOOD = C3('#E0243C'), PAD = C3('#C77BFF'), GOLD = C3('#FFD15C'), LENS = C3('#8BE8FF');
@@ -62,7 +61,7 @@ window.STAGE3D = {
   const flat = (name, x, z, y, w, d, c) => put(name, at(x, z, y).multiply(M2.makeRotationX(-Math.PI / 2)).multiply(M3.makeScale(w, d, 1)), c);
 
   Object.assign(S3, {
-    time, reap, mistC, portalC, heroRim, heroLens, heroScale, ghostC, layerOf, kits, rigs, C3, clear, flush, put, M2, col, at, pushed, rnd, HORIZON, LAYERS,
+    time, mistC, portalC, heroRim, heroLens, heroScale, ghostC, soulOn, layerOf, kits, rigs, C3, clear, flush, put, M2, col, at, pushed, rnd, HORIZON, LAYERS,
     M, SOUL, BLOOD, PAD, M3, disc, tint, pulse, LENS, GOLD, flat,
   });
 })(window.STAGE3D);

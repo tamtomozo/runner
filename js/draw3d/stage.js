@@ -4,21 +4,22 @@
   const T = window.THREE;
   const V = S3.V, {
     M, C3, LAYERS, kits, rigs, time, mistC, clear, flush, soft, addMesh, addKit, addBodies, watchSpeed, layScenery, layGround, layHurdles, track, layItems,
-    layMist, makeTowel, layHeroes, layReaper,
+    layMist, makeTowel, makeCord, layHeroes,
   } = S3;
 
   const glCv = document.getElementById('gl'), skyCv = document.getElementById('sky');
   Object.defineProperty(S3, 'info', { get: () => V.renderer && { calls: V.renderer.info.render.calls, triangles: V.renderer.info.render.triangles } });
 
+  const notice = on => { document.getElementById('no3d').hidden = !on; };   // 3Dを描けないときの案内
   function setup(p) {
     V.P = p;                                  // { S, D, SH, VY }: 1マスの横・奥行・ずれ・高さ (px)
     try {
       V.renderer = new T.WebGLRenderer({ canvas: glCv, alpha: true, antialias: true, powerPreference: 'high-performance' });
-    } catch (e) { return; }
+    } catch (e) { return notice(true); }
     V.renderer.setClearColor(0, 0);
     V.renderer.shadowMap.enabled = true; V.renderer.shadowMap.type = T.PCFShadowMap;
-    glCv.addEventListener('webglcontextlost', e => { e.preventDefault(); S3.ready = false; });
-    glCv.addEventListener('webglcontextrestored', () => { if (V.loaded) { S3.ready = true; warmed = false; } });
+    glCv.addEventListener('webglcontextlost', e => { e.preventDefault(); S3.ready = false; notice(true); });
+    glCv.addEventListener('webglcontextrestored', () => { if (V.loaded) { S3.ready = true; warmed = false; notice(false); } });
 
     V.scene = new T.Scene();
     V.camera = new T.Camera(); V.camera.matrixAutoUpdate = false;
@@ -37,15 +38,15 @@
       addMesh('Mist', quad, soft(false, 'gl_FragColor = vec4(pow(tint, vec3(1.0 / 2.2)), 0.42 * a);'), 1);
       addMesh('Shade', quad, soft(false, 'gl_FragColor = vec4(0.02, 0.012, 0.04, vC.r * smoothstep(0.0, 0.35, a));'), 2);
       addMesh('Halo', quad, soft(true, 'gl_FragColor = vec4(pow(vC, vec3(1.0 / 2.2)), a * a);'), 4);
-      makeTowel();
+      makeTowel(); makeCord();
       V.loaded = true; S3.ready = true;
-    }, e => console.error('stage', e));
+    }, e => { console.error('stage', e); notice(true); });
   }
 
   // ---- 毎コマ動く小物: 魂・骨ボード・灯り・光の輪 ----
-  const LIVE = ['Ring', 'Soul', 'Spark', 'Board', 'LanternFire', 'Halo', 'Shade', 'Mist', 'ReaperBody', 'ReaperCloak', 'ReaperScythe', 'ReaperSeal', 'ReaperChain', 'Beam', 'GhostBoard'];
+  const LIVE = ['Ring', 'Soul', 'Spark', 'Board', 'LanternFire', 'Halo', 'Shade', 'Mist', 'Beam', 'GhostBoard'];
 
-  // ---- 視点。2D版の斜め投影と1ピクセルもずれないように、行列を直接作る ----
+  // ---- 視点。上に重ねる2Dの絵（js/game/view.js の X, Y）と1ピクセルもずれないように、行列を直接作る ----
   const dir = new T.Vector3(), eye = new T.Vector3(), zero = new T.Vector3(), up = new T.Vector3(0, 1, 0);
   function aim(cam, ox, oy, w, h) {
     dir.set(-V.P.SH / V.P.S, -V.P.D / V.P.VY, -1).normalize();   // 視線の向き
@@ -78,7 +79,7 @@
     if (V.loaded) layScenery();
   }
 
-  // 最初の1回だけ全部の部品を（大きさ0で）描き、材質の準備を済ませる。途中で死神などが初めて出たときに止まらない
+  // 最初の1回だけ全部の部品を（大きさ0で）描き、材質の準備を済ませる。途中で何かが初めて出たときに止まらない
   let warmed = false;
   function warm() {
     warmed = true; V.winA = NaN;
@@ -99,15 +100,15 @@
     if (!warmed) warm();
     const t = o.calm ? 0 : o.clock;
     time.value = t % 1000;
-    const a = Math.floor(o.cam) - 3, b = Math.ceil(o.cam + V.W / V.P.S) + 2, moved = a !== V.winA || b !== V.winB;
+    const a = Math.floor(o.cam) - 3, b = Math.ceil(o.cam + V.W / V.P.S) + 2, moved = a !== V.winA || b !== V.winB || o.stage !== V.stage;
     if (moved) {
-      V.winA = a; V.winB = b; layGround();
+      V.winA = a; V.winB = b; V.stage = o.stage; layGround();
       V.moon.target.position.set(a + (b - a) / 2, 0, -2);
       V.moon.position.copy(V.moon.target.position).add(eye.set(3.2, 8, -4));
     }
     if (track(o.hit, o.sliced, o.clock) || moved || moving) moving = layHurdles(o.calm ? o.clock + 9 : o.clock);
 
-    clear(LIVE); layItems(o, t, a, b); layHeroes(o, t); layReaper(o); layMist(o, t); flush(LIVE);
+    clear(LIVE); layItems(o, t, a, b); layHeroes(o, t); layMist(o, t); flush(LIVE);
     for (const l of LAYERS) {
       l.haze.value.lerpColors(l.a, l.b, o.vivid);
       const x = o.cam - o.cam * l.par % l.per;

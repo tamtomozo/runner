@@ -1,4 +1,4 @@
-# 3D版の床・穴・障害物・小物・死神・遠景・主人公を Blender で組み立てて models/ に書き出す
+# 床・穴・障害物・小物・死神・遠景・主人公を Blender で組み立てて models/ に書き出す
 # 使い方: Blender のスクリプト画面か Blender MCP から
 #   exec(compile(open(r'...\tools\build_stage.py', encoding='utf-8').read(), r'...\tools\build_stage.py', 'exec'))
 # 出力: models/stage.js（ゲームが読む）、models/stage.blend（Blender で開いて見る用）
@@ -30,7 +30,7 @@ class Part:
     """面ごとに色と材質を持つメッシュ"""
 
     def __init__(self, gloss=None):
-        self.gloss = gloss   # 色 → ツヤ（0〜1）の表。頂点色の4つ目に入れる。主人公と骨ボードが使う
+        self.gloss = gloss   # 色 → ツヤ（0〜1）の表。頂点色の4つ目に入れる。主人公・骨ボード・魂が使う
         self.bm = bmesh.new()
         self.col = self.bm.loops.layers.float_color.new('Color')
 
@@ -364,10 +364,19 @@ def flame(p, r, h, z, inner, outer):
 
 
 def soul():
-    p = Part()
-    flame(p, 0.155, 0.62, -0.2, '#FFFFFF', '#2FD9D2')
+    """人魂。しずく形の体、うしろへなびく先、飛び出した目と、小さな手。陰影はゲーム側の soulMat"""
+    eye, glint = '#06242C', '#F4FFFE'
+    p = Part({eye: 1, glint: 0.2})
+    top, low, r, h, z = lin('#2FD9D2'), lin('#D9FFFB'), 0.185, 0.66, -0.2
+    def col(c):
+        k = max(0, min(1, (c.z - z) / h * 1.5 - 0.1))
+        return [a + (b - a) * k for a, b in zip(low, top)]
+    prof = [(0, 0), (.3, .01), (.58, .045), (.82, .115), (.96, .21), (1, .31), (.95, .41), (.83, .51), (.66, .61), (.48, .71), (.32, .8), (.19, .88), (.09, .95), (0, 1)]
+    lathe(p, [(a * r, b * h + z) for a, b in prof], 24, col, wob=lambda q, j, i: q + Vector((-0.55 * max(0, (q.z - z) / h - 0.5) ** 1.6, 0, 0)))
     for sg in (1, -1):
-        p.ball(0.03 + sg * 0.048, -0.115, 0.12, 0.026, '#0B3A44', 'glow', scale=(1, 0.6, 1.5))
+        p.ball(0.02 + sg * 0.066, -0.158, 0.045, 0.034, eye, scale=(1, 0.6, 1.45), sub=2)
+        p.ball(0.032 + sg * 0.066, -0.18, 0.066, 0.0105, glint, sub=1)
+        p.ball(sg * 0.187, -0.05, -0.02, 0.045, '#D9FFFB', scale=(1.25, 1, 0.85), sub=2)
     return p
 
 
@@ -773,7 +782,7 @@ def crypt():
     return p
 
 
-# ---- 主人公。単位は px（2D版の figure() と同じ寸法）。x = 前、-y = 見ている側、z = 上 ----
+# ---- 主人公。単位は px（js/draw2d/figure.js と同じ寸法）。x = 前、-y = 見ている側、z = 上 ----
 # 関節ごとに別の部品にし、原点を付け根の関節に置く。腕と脚は下向きに作る。動きは js/draw3d/hero.js が付ける
 JERSEY, SHORTS, SKIN, SHOE = '#3CA36B', '#2A3759', '#F6DCC4', '#EA2B3F'
 HELMET, HELMET_D, PADC, STRAP, TOWEL = '#F5CD42', '#B98C14', '#FF7838', '#1B2030', '#4A90D9'
@@ -1013,9 +1022,9 @@ def build():
     report = []
     for i, (name, p) in enumerate(parts.items()):
         me = bpy.data.meshes.new(name)
-        smooth = name.startswith('Hero') or name == 'Board'
+        smooth = name.startswith('Hero') or name in ('Board', 'Soul')
         if smooth:
-            finish_smooth(p, 0.12 if name == 'Board' else 9.0, name not in ('HeroBicep', 'HeroLens'))   # 主人公は px、骨ボードはマスが単位
+            finish_smooth(p, 9.0 if name.startswith('Hero') else 0.12, name not in ('HeroBicep', 'HeroLens', 'Soul'))   # 主人公は px、ほかはマスが単位
         bmesh.ops.triangulate(p.bm, faces=p.bm.faces)
         p.bm.to_mesh(me)
         if smooth:

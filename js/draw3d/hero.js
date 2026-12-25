@@ -1,10 +1,10 @@
-// 主人公・ゴースト・首のタオル
+// 主人公・ゴースト・首のタオル・抜けた魂と体をつなぐ尾
 (function (S3) {
   'use strict';
   const T = window.THREE;
   const { cell } = SIM;
   const V = S3.V, {
-    rigs, SOUL, BLOOD, LENS, heroLens, heroScale, put, C3, heroRim, ghostC, PAD, GOLD, col, at, disc, tint, pulse, flat, towelMat, broken,
+    rigs, SOUL, BLOOD, LENS, heroLens, heroScale, put, C3, heroRim, ghostC, PAD, GOLD, col, at, disc, tint, pulse, flat, towelMat, soulMat, soulOn, broken,
     boardAt,
   } = S3;
 
@@ -39,7 +39,7 @@
       const c = Math.max(0, b.skateC), w = Math.sin(t * 4.75) * 0.2, leg = [0.25 + c * 0.75, -0.2 - c * 0.7, 0.5, 0.34];
       return { arms: [[0.2, 0.5, 1.35 + w, 1.75 + w * 1.5], [0.2, 0.5, 1.3 - w, 1.6 - w * 1.5]], legs: [leg, leg], lean: 0.12 + c * 0.3, head: 0.4 };
     },
-    // 転倒: 角度は2D版と同じで、仰向けの間だけ大の字に開く
+    // 転倒: 角度は js/game/pose.js のままで、仰向けの間だけ大の字に開く
     stun: b => {
       const s = b.splay, o = [1.75, 1.35];
       return {
@@ -50,7 +50,7 @@
   };
 
   function layBody(kind, o, b, t, dt) {
-    const rig = poses[kind], body = rigs[kind], { pose, ph } = b.look, q = b.body, snap = !rig.on || dt <= 0 && !rig.on;
+    const size = b.size || 1, rig = poses[kind], body = rigs[kind], { pose, ph } = b.look, q = b.body, snap = !rig.on || dt <= 0 && !rig.on;
     const near = (v, to, rate) => snap || v === undefined ? to : lerp(v, to, 1 - Math.exp(-dt * rate));
     rig.on = true;
     rig.yaw = near(rig.yaw, YAW[pose] - q.tilt * 0.45, 14);
@@ -93,7 +93,7 @@
       for (const l of legs) { touch(l.mid, 5); for (const x of [-5, 9.5]) touch(V3(x, -3.6, 0).applyMatrix4(l.foot).add(l.ankle), 0); }
       hip += q.hop; spin = mul(Tr(0, hip, 0), Rz(-q.spin), Tr(0, -hip, 0));
     }
-    const root = mul(Tr(b.x, b.y + deck, -b.z), Sc(HF / V.P.S, HF / V.P.VY, HDEEP * HF / V.P.D), Rz(-q.bank), Sc(q.scX, q.scY, q.scX), spin, Ry(-rig.yaw), Tr(0, hip, 0));
+    const root = mul(Tr(b.x, b.y + deck, -b.z), Sc(HF * size / V.P.S, HF * size / V.P.VY, HDEEP * HF * size / V.P.D), Rz(-q.bank), Sc(q.scX, q.scY, q.scX), spin, Ry(-rig.yaw), Tr(0, hip, 0));
     body.begin();
     const add = (part, ...m) => body.put(part, mul(root, ...m)), on = (v, ...m) => [Tr(v.x, v.y, v.z), ...m];
     const head = on(neck, Ry(rig.yaw), Rx(-FACE), Ry(-rig.yaw), Rz(-now.lean * 0.45), Ry(now.head));
@@ -111,7 +111,7 @@
     add(pose === 'win' || pose === 'skate' ? 'MouthC' : /glide|air|stun|fall/.test(pose) || b.shout ? 'MouthB' : 'MouthA', ...head);
     // 画面上の位置 (px)
     const screen = v => { v.applyMatrix4(root); return [(v.x - o.cam) * V.P.S - v.z * V.P.SH, V.fy + o.oy + v.z * V.P.D - v.y * V.P.VY, v.z]; };
-    return { neck: screen(neck.clone().add(V3(-4, -1, 0))), head: screen(V3(2, 14, 0).applyMatrix4(mul(...head))) };
+    return { neck: screen(neck.clone().add(V3(-4, -1, 0))) };
   }
 
   // 首のタオル。js/draw2d/hero.js の towel() が決めた画面上の折れ線を、ねじれた布の帯にする
@@ -140,6 +140,32 @@
     }
     p.needsUpdate = nor.needsUpdate = true;
   }
+
+  // 倒れた体と、抜けた魂をつなぐ尾。両端が太く、途中が細い管
+  const CN = 18, CM = 10;   // 長さ方向の輪の数と、輪の角の数
+  let cordMesh = null;
+  function makeCord() {
+    const geo = new T.BufferGeometry(), c = new Float32Array(CN * CM * 4), idx = [], tone = C3('#9BFFF6');
+    for (let i = 0; i < CN * CM; i++) { tone.toArray(c, i * 4); c[i * 4 + 3] = 0.8; }
+    for (let i = 0; i < CN - 1; i++) for (let j = 0; j < CM; j++) { const a = i * CM + j, b = i * CM + (j + 1) % CM; idx.push(a, b, a + CM, b, b + CM, a + CM); }
+    for (const n of ['position', 'normal']) geo.setAttribute(n, new T.BufferAttribute(new Float32Array(CN * CM * 3), 3).setUsage(T.DynamicDrawUsage));
+    geo.setAttribute('color', new T.BufferAttribute(c, 4)); geo.setIndex(idx);
+    cordMesh = new T.Mesh(geo, soulMat('vN = normal; vec4 p = vec4(position, 1.0);')); cordMesh.matrixAutoUpdate = false; cordMesh.frustumCulled = false; V.scene.add(cordMesh);
+  }
+  function layCord(k, t) {
+    cordMesh.visible = !!k && k.f > 0.02; if (!cordMesh.visible) return;
+    const { position: p, normal: n } = cordMesh.geometry.attributes, H = V.P.VY / V.P.S;   // 縦の1マスは横の H 倍に見える
+    const at = q => [lerp(k.x0, k.x1, q) + Math.sin(q * 7 - t * 6) * 0.1 * Math.sin(q * Math.PI), lerp(k.y0, k.y1, q)];
+    for (let i = 0; i < CN; i++) {
+      const q = i / (CN - 1), [x, y] = at(q), a = at(q - 0.02), b = at(q + 0.02), dx = b[0] - a[0], dy = (b[1] - a[1]) * H, l = Math.hypot(dx, dy) || 1;
+      const r = k.f * (0.035 + 0.075 * Math.pow(Math.abs(q * 2 - 1), 2) + 0.012 * Math.sin(q * 16 - t * 9));
+      for (let j = 0; j < CM; j++) {
+        const w = j * 2 * Math.PI / CM, u = Math.cos(w), v = Math.sin(w), nx = dy / l * u, ny = -dx / l * u;
+        p.setXYZ(i * CM + j, x + nx * r, y + ny * r / H, -k.z + v * r); n.setXYZ(i * CM + j, nx, ny, v);
+      }
+    }
+    p.needsUpdate = n.needsUpdate = true;
+  }
   function layHeroes(o, t) {
     used = 0;
     const h = o.hero, power = h.swing > 0 ? BLOOD : SOUL;
@@ -161,7 +187,7 @@
       layTowel(o, h.towel(n), n[2] - 0.02, t);
       if (lit) disc('Halo', h.x, h.y + 0.95, h.z, 74, 84, tint(power, 0.5), 0.6);
     } else { poses.Hero.on = false; rigs.Hero.show(false); }
-    const g = o.ghost;
+    const g = o.ghost; soulOn.value = o.cord ? 1 : 0; layCord(o.cord, t);
     if (g) {
       ghostC.value.lerpColors(GHOST_A, GHOST_B, o.vivid);
       if (g.shade) flat('Shade', g.x, g.z, 0.033, 0.8 * g.shade, 0.4 * g.shade, col.setRGB(0.4, 0, 0));
@@ -171,5 +197,5 @@
   }
   const GHOST_A = C3('#66D6DE'), GHOST_B = C3('#B0F7FF');
 
-  Object.assign(S3, { makeTowel, layHeroes });
+  Object.assign(S3, { makeTowel, makeCord, layHeroes });
 })(window.STAGE3D);

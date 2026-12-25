@@ -13,8 +13,8 @@
       if (e === '^' && !o.calm) { const q = t * 1.1 % 1; pulse(x, z, 0.06 + q * 0.9, 1, PAD, (1 - q) * 0.9); }
       if (e === 'o' && !o.souls.includes(id)) {
         const y = soulY(c, t), q = o.calm ? 0.5 : (t * 1.1 + c * 0.17) % 1, w = t * 3.8 + c;
-        put('Soul', at(x, z, y));
-        disc('Halo', x, y + 0.08, z, 46, 46, tint(SOUL, 0.4), -0.7);
+        put('Soul', at(x, z, y).multiply(M2.makeRotationY(0.25 + Math.sin(t * 1.7 + c) * 0.6)));   // 左右を見回す
+        disc('Halo', x, y + 0.08, z, 62, 62, tint(SOUL, 0.5), 0.24);   // 後光は後ろに置き、体の陰影を消さない
         put('Shade', at(x, z, 0.03).multiply(M2.makeRotationX(-Math.PI / 2)).multiply(M3.makeScale(0.55, 0.45, 1)), col.setRGB(0.6, 0, 0));
         pulse(x, z, 0.03, 0.55 + 0.75 * q, SOUL, (1 - q) * 0.8);
         if (!o.calm) for (const h of [0, Math.PI]) put('Spark', at(x + Math.cos(w + h) * 0.26, z + Math.sin(w + h) * 0.22, y + 0.1 + Math.sin(w * 0.7 + h) * 0.1), col.setRGB(1, 1, 1));

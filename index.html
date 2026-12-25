@@ -9,13 +9,16 @@
   canvas { display: block; position: fixed; left: 0; top: 0; }
   #c { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   #fps { position: fixed; left: 8px; bottom: 6px; color: #5EF2E8; font: 700 14px monospace; pointer-events: none; }
+  #no3d { position: fixed; left: 0; right: 0; bottom: 12%; margin: auto; width: fit-content; max-width: 80vw; padding: 14px 20px; border-radius: 12px; background: #E0243C; color: #F4EDE1; font: 700 16px/1.6 sans-serif; pointer-events: none; }
+  #no3d[hidden] { display: none; }
 </style>
 </head>
 <body>
-<!-- 奥から順に: 空と月（2D）→ 遠景・死神・床・障害物・主人公（3D）→ 火花と画面表示（2D） -->
+<!-- 奥から順に: 空と月（2D）→ 遠景・床・障害物・主人公（3D）→ 火花と画面表示（2D） -->
 <canvas id="sky"></canvas>
 <canvas id="gl"></canvas>
 <canvas id="c" role="img" aria-label="UNDERWORLD ESCAPE"></canvas>
+<div id="no3d" role="alert" hidden>3D表示（WebGL）を使えません。<br>ページを読み込み直すか、別のブラウザーで開いてください。</div>
 <!-- コースと物理、音 -->
 <script src="js/sim.js"></script>
 <script src="js/audio.js"></script>
@@ -29,7 +32,6 @@
 <script src="js/draw3d/hurdles.js"></script>
 <script src="js/draw3d/items.js"></script>
 <script src="js/draw3d/hero.js"></script>
-<script src="js/draw3d/reaper.js"></script>
 <script src="js/draw3d/quality.js"></script>
 <script src="js/draw3d/stage.js"></script>
 <!-- 進行と入力 -->
@@ -40,15 +42,13 @@
 <script src="js/game/input.js"></script>
 <script src="js/game/update.js"></script>
 <script src="js/game/pose.js"></script>
-<!-- 2Dの描画 -->
+<!-- 空、演出、画面表示、マップ（2D） -->
 <script src="js/draw2d/sky.js"></script>
-<script src="js/draw2d/reaper.js"></script>
-<script src="js/draw2d/floor.js"></script>
-<script src="js/draw2d/props.js"></script>
 <script src="js/draw2d/figure.js"></script>
 <script src="js/draw2d/hero.js"></script>
 <script src="js/draw2d/effects.js"></script>
 <script src="js/draw2d/icons.js"></script>
+<script src="js/draw2d/map.js"></script>
 <script src="js/draw2d/menu.js"></script>
 <script src="js/draw2d/ui.js"></script>
 <script src="js/draw3d/scene.js"></script>
@@ -61,7 +61,7 @@
     let n = 0, t0 = performance.now();
     requestAnimationFrame(function f(t) {
       n++;
-      if (t - t0 >= 500) { el.textContent = Math.round(n * 1000 / (t - t0)) + ' fps' + (!STAGE3D.ready ? ' (2D)' : STAGE3D.quality < 1 ? ' 解像度' + STAGE3D.quality * 100 + '%' : ''); n = 0; t0 = t; }
+      if (t - t0 >= 500) { el.textContent = Math.round(n * 1000 / (t - t0)) + ' fps' + (STAGE3D.quality < 1 ? ' 解像度' + STAGE3D.quality * 100 + '%' : ''); n = 0; t0 = t; }
       requestAnimationFrame(f);
     });
   }

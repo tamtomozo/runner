@@ -1,18 +1,7 @@
-// 主人公の体（2D版とメニューの絵）
+// マップとメニューに出す、小さな主人公の絵（走る・立つ）。コースを走る主人公は js/draw3d/hero.js
 (function (RUN) {
   'use strict';
-  const { C } = SIM;
-  const G = RUN.G, { COL, F, clamp, lerp, calm, g, disc, poly, line, rr, bodyPose } = RUN;
-
-  // 焦りの汗マーク（かっこ悪い主人公用）
-  function sweat(x, y, s0, plain) {   // plain: 黒いふちなし（3D版）
-    g.save(); g.translate(x, y); g.scale(s0 || 1, s0 || 1);
-    g.fillStyle = '#7CE8FF'; g.strokeStyle = COL.ink; g.lineWidth = 1.6;
-    g.beginPath(); g.moveTo(0, -7); g.quadraticCurveTo(5, 1, 0, 5); g.quadraticCurveTo(-5, 1, 0, -7); g.closePath();
-    g.fill(); if (!plain) g.stroke();
-    disc(COL.white, -1, 1, 1.3);
-    g.restore();
-  }
+  const { COL, g, disc, line, rr, bodyPose } = RUN;
 
   // ひじ・ひざの分厚いプロテクター（サポーター）
   function padShell(pt, r, ghost, color) {
@@ -25,13 +14,9 @@
     disc(COL.white, x + 2.4, y - 2.0, r * 0.28);
   }
   function figure(px, py, pose, ph, speed, vy, color, outline, size, opts) {
-    size = size || F;
     opts = opts || {};
     const ghost = !!opts.ghost;
-    const reap = opts.reap || 0;
-    const swing = opts.swing || 0;
-    const glideT = opts.glideT || 0;
-    const { lean, hipY, legs, arms, jumpOff, flexF, scX, scY, visY, bank, spin } = bodyPose(pose, ph, speed, vy, opts);
+    const { lean, hipY, legs, arms, jumpOff, scX, scY, visY, bank } = bodyPose(pose, ph, speed, vy, opts);
     const limb = (x, y, a, b, l1, l2) => {
       const kx = x + Math.sin(a) * l1, ky = y + Math.cos(a) * l1;
       return [[x, y], [kx, ky], [kx + Math.sin(b) * l2, ky + Math.cos(b) * l2]];
@@ -39,8 +24,6 @@
 
     g.save(); g.translate(px, py - jumpOff * size + visY * size); g.rotate(bank); g.scale(size * scX, size * scY);
     const hx = -2, hy = -hipY;
-    if (pose === 'fall') { g.translate(0, -28); g.rotate(ph); g.translate(0, 28); }
-    if (spin) { g.translate(hx, hy); g.rotate(spin); g.translate(-hx, -hy); }   // 転倒は腰を軸に回る
 
     const sx = hx + Math.sin(lean) * 25, sy = hy - Math.cos(lean) * 25;
     const head = [sx + Math.sin(lean) * 14 + 2, sy - 13];
@@ -53,39 +36,12 @@
     const shortsC = ghost ? color : COL.shorts;
     const skinC = ghost ? color : COL.skin;
 
-    // 滑空時のバタバタ風リング＆残量アーク
-    if (pose === 'glide' && !ghost) {
-      g.save();
-      if (glideT > 0) {
-        const frac = clamp(glideT / C.GLIDE_MAX, 0, 1);
-        g.globalAlpha = 0.9; g.strokeStyle = COL.soul; g.lineWidth = 3.5; g.lineCap = 'round';
-        g.beginPath(); g.arc(sx, sy + 4, 36, Math.PI * 0.65, Math.PI * 0.65 + Math.PI * 0.7 * frac); g.stroke();
-      }
-      g.restore();
-    }
-
-    // 帯電中（障害物突破パワー）はサポーター・全身が蒼白オーラでビカビカ光る
-    if ((reap > 0 || swing > 0) && !ghost) {
-      g.save();
-      g.globalAlpha = 0.28 + 0.14 * Math.sin(G.clock * 22);
-      disc(swing > 0 ? COL.blood : COL.soul, (hx + sx) * 0.5, (hy + sy) * 0.5, 29);
-      g.restore();
-    }
-
-    // ---- 後ろの腕（半袖ジャージ＋素腕＋力こぶ＋ひじサポーター） ----
+    // ---- 後ろの腕（半袖ジャージ＋素腕＋ひじサポーター） ----
     if (outline) line(COL.ink, 8.6, armBack);
     line(jerseyC, 5.8, [armBack[0], [(armBack[0][0] + armBack[1][0]) * 0.5, (armBack[0][1] + armBack[1][1]) * 0.5]]);
     line(skinC, 4.3, [[(armBack[0][0] + armBack[1][0]) * 0.5, (armBack[0][1] + armBack[1][1]) * 0.5], armBack[1], armBack[2]]);
-    if (pose === 'win' && !ghost) {
-      const bx = lerp(armBack[0][0], armBack[1][0], 0.58), by = lerp(armBack[0][1], armBack[1][1], 0.58) - 2.6 - flexF * 1.4;
-      const br = 3.2 + flexF * 2.2;
-      disc(COL.ink, bx, by, br + 1.8); disc(skinC, bx, by, br); disc(COL.white, bx - 0.8, by - 1.2, br * 0.28);
-    }
     padShell(armBack[1], 3.8, ghost, color);   // 後ろひじのサポーター
-    if (!ghost) {
-      if (pose === 'win') { disc(COL.ink, armBack[2][0], armBack[2][1], 5.4); disc(skinC, armBack[2][0], armBack[2][1], 4.0); }
-      else disc(skinC, armBack[2][0], armBack[2][1], 3.3);
-    }
+    if (!ghost) disc(skinC, armBack[2][0], armBack[2][1], 3.3);
 
     // ---- 後ろの脚（短パン＋ひざサポーター＋長すぎる白ハイソックス＋運動靴） ----
     if (outline) line(COL.ink, 9.4, legBack);
@@ -123,26 +79,12 @@
     }
     padShell(legFront[1], 4.7, ghost, color);  // 前ひざのサポーター（くっきり主張！）
 
-    // ---- 前の腕（半袖ジャージ＋素腕＋力こぶ＋ひじサポーター） ----
+    // ---- 前の腕（半袖ジャージ＋素腕＋ひじサポーター） ----
     if (outline) line(COL.ink, 8.6, armFront);
     line(jerseyC, 5.8, [armFront[0], [(armFront[0][0] + armFront[1][0]) * 0.5, (armFront[0][1] + armFront[1][1]) * 0.5]]);
     line(skinC, 4.3, [[(armFront[0][0] + armFront[1][0]) * 0.5, (armFront[0][1] + armFront[1][1]) * 0.5], armFront[1], armFront[2]]);
-    if (pose === 'win' && !ghost) {
-      // 上腕二頭筋の力こぶアピール！（ムキッと膨らんでキラリ）
-      const bx = lerp(armFront[0][0], armFront[1][0], 0.58), by = lerp(armFront[0][1], armFront[1][1], 0.58) - 2.6 - flexF * 1.6;
-      const br = 3.5 + flexF * 2.5;
-      disc(COL.ink, bx, by, br + 1.8); disc(skinC, bx, by, br); disc(COL.white, bx - 0.8, by - 1.3, br * 0.3);
-      if (flexF > 0.65) {
-        const sr = 5.5 + (flexF - 0.65) * 10;
-        poly(COL.gold, bx, by - sr, bx + sr * 0.25, by - sr * 0.25, bx + sr, by, bx + sr * 0.25, by + sr * 0.25,
-          bx, by + sr, bx - sr * 0.25, by + sr * 0.25, bx - sr, by, bx - sr * 0.25, by - sr * 0.25);
-      }
-    }
     padShell(armFront[1], 4.1, ghost, color);  // 前ひじのサポーター（くっきり主張！）
-    if (!ghost) {
-      if (pose === 'win') { disc(COL.ink, armFront[2][0], armFront[2][1], 5.6); disc(skinC, armFront[2][0], armFront[2][1], 4.2); }
-      else disc(skinC, armFront[2][0], armFront[2][1], 3.5);
-    }
+    if (!ghost) disc(skinC, armFront[2][0], armFront[2][1], 3.5);
 
     // ---- 頭：大きすぎる安全ヘルメット＋分厚いゴーグル＋あご紐＋必死な表情 ----
     const [hx0, hy0] = head;
@@ -181,34 +123,15 @@
       // 顔から少し飛び出すごついゴーグル本体
       rr(COL.ink, hx0 + 3.5, hy0 - 4.8, 10.5, 10.2, 4.2);
       rr(COL.white, hx0 + 4.8, hy0 - 3.6, 8.2, 7.8, 3.2);
-      rr(reap > 0 ? COL.soul : COL.goggle, hx0 + 6.0, hy0 - 2.4, 5.8, 5.4, 2.2);
+      rr(COL.goggle, hx0 + 6.0, hy0 - 2.4, 5.8, 5.4, 2.2);
       // レンズの反射＋奥に透ける焦った小さな黒目
       disc(COL.ink, hx0 + 9.2, hy0 + 0.3, 1.2);
       line(COL.white, 1.4, [[hx0 + 7.2, hy0 - 1.5], [hx0 + 8.6, hy0 - 0.2]]);
-      // 必死・パニック・ノリノリ・大喜びの口元
-      if (pose === 'win' || pose === 'skate') {
-        // 「へいへーい♪」／大喜びの満面の開口スマイル
-        disc(COL.ink, hx0 + 6.5, hy0 + 6.1, 3.2);
-        disc(COL.vermilion, hx0 + 6.5, hy0 + 6.3, 2.5);
-        line(COL.white, 1.4, [[hx0 + 4.4, hy0 + 4.9], [hx0 + 8.6, hy0 + 4.9]]);
-      } else if (pose === 'glide' || pose === 'air' || pose === 'stun' || (pose === 'set' && G.countNum === 1)) {
-        // 「うわぁぁ！」と焦る丸い口
-        disc(COL.ink, hx0 + 6.5, hy0 + 6.2, 2.3);
-        disc(COL.vermilion, hx0 + 6.5, hy0 + 6.7, 1.3);
-      } else {
-        line(COL.ink, 1.8, [[hx0 + 4.5, hy0 + 6.4], [hx0 + 8.5, hy0 + 5.8]]);
-      }
-      // 緊張・パニック・全力力み時の汗マーク（スタンディングスタート「1」、滑空、ゴール力こぶ全力時）
-      if ((pose === 'set' && G.countNum === 1) || pose === 'glide' || (pose === 'win' && flexF > 0.55)) {
-        const sb = calm.matches ? 0 : Math.sin(G.clock * 16) * 2;
-        sweat(hx0 - 14, hy0 - 6 + sb, 0.95);
-      }
+      line(COL.ink, 1.8, [[hx0 + 4.5, hy0 + 6.4], [hx0 + 8.5, hy0 + 5.8]]);   // 口
       g.restore();
     }
     g.restore();
-    const nx = sx - hx, ny = sy - 2 - hy, c = Math.cos(spin), s = Math.sin(spin);
-    return [px + (hx + nx * c - ny * s) * size * scX, py - jumpOff * size + visY * size + (hy + nx * s + ny * c) * size * scY];
   }
 
-  Object.assign(RUN, { figure, sweat });
+  Object.assign(RUN, { figure });
 })(window.RUN);

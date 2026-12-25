@@ -1,4 +1,4 @@
-// vendor/three.js の元。3D版で使うものだけを window.THREE に出す。足りないものはここに足して作り直す:
+// vendor/three.js の元。ゲームで使うものだけを window.THREE に出す。足りないものはここに足して作り直す:
 //   作業用の別フォルダで npm i three@0.188.0 esbuild@0.28.2 を実行し、このファイルをそこへコピーして
 //   npx esbuild three-entry.js --bundle --minify --format=iife --global-name=THREE --target=es2020 --legal-comments=inline --outfile=three.js
 //   できた three.js を vendor/ に置く

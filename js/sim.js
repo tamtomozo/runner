@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  // 速さ。走り・ジャンプ・電車がまとめて変わり、跳べる距離と難しさは変わらない
+  // 速さ。走り・ジャンプ・制限時間がまとめて変わり、跳べる距離と難しさは変わらない
   const PACE = 0.7;
 
   // ---- 調整値（単位: タイル、ゲーム内の秒 = 実際の秒 × PACE） ----
@@ -22,34 +22,30 @@
     HURDLE_H: 0.65, STUN: 0.55,
     GLIDE_MAX: 0.55, GLIDE_VY: -2.6, GLIDE_G: 8,   // 霊体滑空（空中ジャンプ長押し）
     REAP_DUR: 1.6, REAP_BOOST: 0.9, SWING_DUR: 0.28, // 大鎌斬り（加速床・ホップ・骨ボードで帯電）
-    SOUL_FREEZE: 2.1,   // 魂を取ったときのカウントダウン・幽霊列車の一時停止時間（ゲーム内秒 = 実時間3.0秒）
+    SOUL_FREEZE: 2.1,   // 魂を取ったとき、残り時間が止まる長さ（ゲーム内秒 = 実時間3.0秒）
     RESPAWN: 0.3,
-    LIMIT: 69 * PACE,   // 死神が終点に着くまでの時間。一定の速さで進む。実際の69秒 = 小技なしで転ばずに走った時間（tools/check.js の normal）の切り上げ
-    //   実際の1秒に進むマス: 死神 7.1、主人公はふつうに走って 7.0、加速床で 10.5、骨ボードで 10.9。ダッシュや骨ボードで引き離せる
-    TRAIN_START: -18,   // 死神の出発位置。主人公は 2 から走り出す。近づけるほど、走り出しと転倒に厳しくなる（−18 なら、魂か小技を使えば、転んでも立て直せる）
-    // 追いつかれてから刈られるまでの猶予と、その間にこれだけ（秒）引き離せば助かる差
-    GRACE: 3 * PACE, ESCAPE: 0.5 * PACE,
   };
 
-  // ---- コース ----
-  // .床  g減速  >加速  Hハードル  _穴  ^ジャンプ台  S骨ボード  o魂（カウントダウン＆幽霊列車を一時停止）
-  // 魂は8個。区間1のやさしい3個は、初めての人の余裕。残りの5個は賭けで、区間ごとに1個、取りに行くと時間を失うか、転ぶ・落ちるおそれのある所に置く
-  //   1: 墓標の壁のすき間（着地してすぐ跳び直す） 2: 沼の奥（滑空で沼を短くする） 3: 穴の中の足場（滑空で届く）
-  //   4: 加速床とジャンプ台の道をあきらめて渡る沼 5: 骨ボードと反対側の、墓標の手前（ボードを捨てて跳ぶか、減速して寄る）
+  // ---- ステージ ----
+  // .床  g減速  >加速  Hハードル  _穴  ^ジャンプ台  S骨ボード  o魂（残り時間を一時停止）
+  // 魂は合わせて8個。どのステージも、はじめの1個はやさしく、初めての人の余裕にする。残りは賭けで、取りに行くと時間を失うか、転ぶ・落ちるおそれのある所に置く
+  //   ステージ1: 墓標の壁のすき間（着地してすぐ跳び直す）と、沼の奥（滑空で沼を短くする）
+  //   ステージ2: 穴の中の足場（滑空で届く）と、加速床とジャンプ台の道をあきらめて渡る沼
+  //   ステージ3: 骨ボードと反対側の、墓標の手前（ボードを捨てて跳ぶか、減速して寄る）
   //   最後の魂からゴールまでは、停止の3秒を使い切れるだけ離す
-  // 骨ボードはジャンプすると乗り捨てる。S から次の駅までは、横移動だけでも抜けられるように組む
-  // 各ブロックは 奥→手前 の4行。'|' は駅
-  const flat = n => Array(4).fill('.'.repeat(n));
+  // 骨ボードはジャンプすると乗り捨てる。S から次の駅かゴールまでは、横移動だけでも抜けられるように組む
+  // 各ブロックは 奥→手前 の4行。'|' は駅。limit は制限時間（実際の秒）。小技なしで転ばずに走った時間（tools/check.js の normal）より、2秒ほど長くする
   const all = s => Array(4).fill(s);
-  const BLOCKS = [
-    // 1: ハードル
+  const STAGES = [
+    { limit: 30, blocks: [
+    // ハードル
     ['................', '..........o.....', '................', '................'],
     ['H.......', 'H.......', '........', '........'],
     ['........', '........', 'H.......', 'H.......'],
-    ['......H.......', '......H.......', '..o...H.......', '......H.......'],
-    ['.HHoHH........H.........', '.HHHHH........H.........', 'H......H...o..H.........', 'H......H......H.........'],
+    ['......H.......', '......H.......', '......H.......', '......H.......'],
+    ['.HHoHH........H.........', '.HHHHH........H.........', 'H......H......H.........', 'H......H......H.........'],
     '|',
-    // 2: 減速と加速
+    // 減速と加速
     ['..gggggggg..', '..gggggggg..', '............', '............'],
     ['..gggggggg....', '..............', '..gggggggg....', '..gggggggg....'],
     ['.......ggggg', '.......ggggg', '............', '..>>........'],
@@ -58,32 +54,41 @@
     ['........', '........', '...S....', '........'],
     all('..gggggggggggg....'),
     ['..H...gggggggggg....H.....', '..H...gggggggggg....H.....', '......gggg.H........H.....', '......gggg.H..............'],
-    '|',
-    // 3: 穴
+    ] },
+    { limit: 31, blocks: [
+    // 穴
+    ['..............', '..............', '..............', '.........o....'],
     ['....___.....', '....___.....', '............', '............'],
     all('....___.........'),
     ['...____.....', '...____.....', '...____.....', '...gggg.....'],
     ['>>..............', '......______....', '......______....', '.._______o._____'],
     all('..___.....___......'),
     '|',
-    // 4: ジャンプ台
+    // ジャンプ台
     ['............', '............', '....^.......', '............'],
     ['..H.............', '..H.............', '...^..______....', '..H...gggggg....'],
     ['....______......', '..^.______......', '....______......', '....gggggggg.ggg'],
     ['>>....^...________....', '..........________....', '..ggggggggggggggggg...', 'ggggggggggggggggogg...'],
-    '|',
-    // 5: 総合
+    ['>>......____....', '....^...____....', '........____....', '..gggg..gggg....'],
+    ['........', '........', '...S....', '........'],
+    ['....____............', '....____............', '.............____...', '.............____...'],
+    ] },
+    { limit: 25, blocks: [
+    // 総合
+    ['.........o....', '..............', '..............', '..............'],
     ['....H.....H.....', '..>>....gggg....', '....H.....H.....', '..gg....>>......'],
     all('...___....H......'),
     ['..gggggggggg....', '..H...H...H.....', '..gggggggggg....', '>>....gggg......'],
     ['....____..^.______....', '....____....______....', '..^.____....gggggg....', '....gggg....gggggg....'],
+    '|',
     all('...H......___......H......'),
     ['........', '....S...', '........', '........'],
     ['......ggggggH...', '............H...', '...HH.gggggg....', '..oHH.gggggg....'],
     ['>>....>>....>>......', '....H.....H.........', '....gggggggg........', '....gggggggg........'],
+    ] },
   ];
 
-  function buildCourse(blocks) {
+  function build({ blocks, limit }) {
     const rows = ['', '', '', ''];   // rows[0] が手前
     const stations = [];
     for (const b of blocks) {
@@ -91,9 +96,11 @@
       if (b.length !== 4 || b.some(r => r.length !== b[0].length)) throw new Error('block size: ' + b.join('/'));
       for (let r = 0; r < 4; r++) rows[r] += b[3 - r];
     }
-    return { rows, stations, length: rows[0].length };
+    return { rows, stations, length: rows[0].length, limit: limit * PACE };
   }
-  const course = buildCourse(BLOCKS);
+  const stages = STAGES.map(build), course = {};   // course: いま走っているステージ。中身を入れ替えるので、控えずにそのつど読む
+  const setStage = n => Object.assign(course, stages[n]);
+  setStage(0);
 
   const cell = (c, r) => (c < 0 || c >= course.length || r < 0 || r > 3) ? '.' : course.rows[r][c];
   const rowOf = z => Math.max(0, Math.min(3, Math.floor(z)));
@@ -102,7 +109,8 @@
 
   function newState() {
     return {
-      t: 0, trainT: 0, freeze: 0, x: 2, y: 0, z: 1.5, vx: 0, vy: 0,
+      t: 0, timer: 0,   // timer: 制限時間のうち使った時間。魂の停止中は進まない
+      freeze: 0, x: 2, y: 0, z: 1.5, vx: 0, vy: 0,
       ground: true, air: 0, landT: 9, coy: 0, buf: 9, early: false, cut: false,
       chain: 0, board: false, got: [], souls: [], stun: 0, fall: false, wait: 0, hit: [], station: 0, finish: 0, finishRem: 0,
       glide: false, glideT: C.GLIDE_MAX, reap: 0, swing: 0, sliced: [],
@@ -121,7 +129,7 @@
     s.t += dt;
     const frozen = s.freeze > 0;
     if (frozen) s.freeze = Math.max(0, s.freeze - dt);
-    else s.trainT += dt;
+    else s.timer += dt;
 
     if (s.wait > 0) { s.wait -= dt; return; }
 
@@ -251,7 +259,7 @@
       if (!s.got.includes(id)) { s.got.push(id); s.board = true; s.reap = C.REAP_DUR; s.buf = 9; ev.push('board'); }
     }
 
-    // 魂: 取るとカウントダウンと幽霊列車が一時停止する
+    // 魂: 取ると残り時間が一時停止する
     if (tile === 'o' && s.y < 1.5 && !stunned) {
       const id = col * 4 + rowOf(s.z);
       if (!s.souls.includes(id)) { s.souls.push(id); s.freeze += C.SOUL_FREEZE; ev.push('soul'); }
@@ -261,27 +269,11 @@
     if (!s.finish && s.x >= course.length) {
       const over = (s.x - course.length) / Math.max(s.vx, 1);
       s.finish = s.t - over;
-      s.finishRem = C.LIMIT - (frozen ? s.trainT : Math.max(0, s.trainT - over));   // 追いつかれて振り切ると死神の到着が遅れるので、負になることもある
+      s.finishRem = course.limit - (frozen ? s.timer : Math.max(0, s.timer - over));
       ev.push('goal');
     }
   }
 
-  // ---- 死神。一定の速さで進み、時刻 at に終点へ着く。t と x: 走り出した（主人公から離れた）時刻と位置（時刻はどれも trainT） ----
-  const newReaper = () => ({ t: 0, x: C.TRAIN_START, at: C.LIMIT, left: 0, now: 0 });   // left: 刈られるまでの残り（0 なら追いつかれていない）
-  const reaperV = r => (course.length - r.x) / (r.at - r.t);
-  const reaperX = (r, t) => r.x + reaperV(r) * (t - r.t);
-  const reaperLead = (r, t, x) => (x - reaperX(r, t)) / reaperV(r);   // 死神があと何秒で x に着くか。0 なら追いつかれた
-  // 1コマぶん追う。追いついたら主人公の真後ろに張りつき、GRACE のうちに引き離されなければ刈る。起きた出来事を返す
-  function hunt(r, t, x) {
-    const dt = t - r.now; r.now = t;
-    let lead = reaperLead(r, t, x);
-    if (lead < 0) { r.at = t + (course.length - x) / reaperV(r); r.t = t; r.x = x; lead = 0; }
-    if (!r.left) { if (lead > 0) return ''; r.left = C.GRACE; return 'caught'; }
-    r.left = Math.max(0, r.left - dt);
-    if (lead > C.ESCAPE) { r.left = 0; return 'free'; }
-    return r.left ? '' : 'reaped';
-  }
-
-  const api = { C, course, cell, rowOf, tileAt, isPit, newState, clone, step, newReaper, reaperV, reaperX, reaperLead, hunt };
+  const api = { C, stages, course, setStage, cell, rowOf, tileAt, isPit, newState, clone, step };
   if (typeof module !== 'undefined') module.exports = api; else root.SIM = api;
 })(typeof window !== 'undefined' ? window : globalThis);

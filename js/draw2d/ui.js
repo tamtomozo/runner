@@ -1,13 +1,20 @@
 // 残り時間・地図・操作説明・結果などの画面表示
 (function (RUN) {
   'use strict';
-  const { C, course } = SIM;
+  const { C, course, cell } = SIM;
   const G = RUN.G, V = RUN.V, {
-    COL, clamp, lerp, FONT, D, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, trainClock, isFrozen, trainPos, remTime,
-    stick, taps, trainIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits, gain, gainCol, SPLIT_SHOW, doomed, X, Y, portrait, drawMenu,
+    COL, clamp, lerp, FONT, D, S, X, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, isFrozen, lastSecs, remTime,
+    stick, taps, drawSoulIcon, mapIcon, numeral, crown, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, gear, digits, gain, gainCol, SPLIT_SHOW, drawResult, drawMenu,
   } = RUN;
 
-  function drawMap() {
+  // 床の下の帯
+  function drawBand() {
+    g.fillStyle = COL.band; g.fillRect(0, V.fy, V.W, V.H - V.fy);
+    g.fillStyle = COL.bandEdge; g.fillRect(0, V.fy, V.W, 4);
+    for (let c = Math.floor(G.cam); c < G.cam + V.W / S; c++) if (cell(c, 0) === '_') { g.fillStyle = COL.pit; g.fillRect(X(c, 0), V.fy, S + 1, 4); }
+  }
+
+  function drawTrack() {
     const y = V.fy + Math.min(56, (V.H - V.fy) * 0.46), x0 = 50, x1 = V.W - 50, at = x => lerp(x0, x1, clamp(x / course.length, 0, 1));
     line('#3B3052', 7, [[x0, y], [x1, y]]);
     line(COL.bone, 7, [[x0, y], [at(G.s.x), y]]);
@@ -23,32 +30,34 @@
       const R = i === course.stations.length ? 12 : 8, px = at(x);
       disc(COL.bone, px, y, R); disc(G.s.x >= x ? COL.soul : COL.band, px, y, R - 3.5);
     });
-    const tx = at(trainPos(trainClock()));
-    trainIcon(tx, y + 22);
-    if (isFrozen()) {
-      g.strokeStyle = COL.soul; g.lineWidth = 2.5;
-      g.beginPath(); g.ellipse(tx, y + 21, 22, 13, 0, 0, 7); g.stroke();
-    }
-    const gh = ghostAt(); if (gh) { disc('#7CEBF2', at(gh[0]), y, 7); }
+    const gh = G.mode !== 'fail' && ghostAt(); if (gh) { disc('#7CEBF2', at(gh[0]), y, 7); }
     disc(COL.bone, at(G.s.x), y, 11); disc(G.s.reap > 0 ? COL.soul : COL.blood, at(G.s.x), y, 8);
+  }
+
+  // 中央の大きな数字。スタートの 3, 2, 1 と、残り5秒からの 5, 4, 3, 2, 1 で使う。p = 数字が出てから次に変わるまでの 0〜1
+  function bigCount(n, p, color, alpha) {
+    const sc = calm.matches ? 1 : lerp(1.55, 1, Math.min(1, p * 3.5));
+    g.save(); g.translate(V.W / 2, V.fy - 2.85 * D);
+    // 鼓動する魔法陣リング
+    g.globalAlpha = (1 - p) * 0.85; g.strokeStyle = color === COL.blood ? COL.blood : COL.soul; g.lineWidth = 6 * (1 - p) + 2;
+    g.beginPath(); g.arc(0, 0, 56 + p * 52, 0, 7); g.stroke();
+    g.globalAlpha = alpha; g.scale(sc, sc);
+    g.font = `700 128px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 14; g.strokeStyle = COL.ink; g.lineJoin = 'round'; g.strokeText(n, 0, 0); g.fillStyle = color; g.fillText(n, 0, 0);
+    g.restore();
   }
 
   function drawUI() {
     const top = V.fy - 4 * D, beat = Math.floor(G.clock * 2) % 2 === 0;
     const cx = G.mode === 'goal' || G.mode === 'fail' ? V.W - 180 : V.W / 2;
 
-    // ---- 死神が近いほど、左の端が赤く染まる ----
-    if (G.mode === 'run' && !isFrozen()) {
-      const a = clamp(1 - remTime() / C.PACE / 2.5, 0, 1) * 0.6, w = V.W * 0.3;
-      if (a > 0.01) {
-        const c = g.createLinearGradient(0, 0, w, 0); c.addColorStop(0, COL.blood); c.addColorStop(1, COL.blood + '00');
-        g.globalAlpha = a * (calm.matches ? 0.85 : 0.8 + 0.2 * Math.sin(G.clock * 7)); g.fillStyle = c; g.fillRect(0, 0, w, V.fy); g.globalAlpha = 1;
-      }
-    }
+    // ---- 残り5秒から、スタートの 3, 2, 1 と同じ場所・同じ大きさで数える。出たあとは薄くして、先の障害物が見えるようにする ----
+    const n = lastSecs();
+    if (n) { const p = isFrozen() ? 1 : n - remTime() / C.PACE; bigCount(n, p, n <= 3 ? COL.blood : COL.bone, isFrozen() ? 0.35 : lerp(1, 0.45, clamp((p - 0.35) / 0.35, 0, 1))); }
 
-    // ---- 上部中央：死神との差（秒）。追いつかれたら、刈られるまでの残り ----
-    if (G.mode !== 'fail') {
-      const rem = doomed() ? G.reaper.left : remTime(), frozen = isFrozen(), urgent = !frozen && G.mode === 'run' && (doomed() || rem < 1.2 * C.PACE);
+    // ---- 上部中央：残り時間 ----
+    {
+      const rem = remTime(), frozen = isFrozen(), urgent = !frozen && (n > 0 || G.mode === 'fail');
       const q = G.touch ? clamp(V.u * 0.85, 0.9, 1.35) : 1;
       const bw = 178, bh = 46, by = 32 * q;
       g.save(); g.translate(V.W / 2, by); g.scale(q, q);
@@ -60,29 +69,19 @@
       }
       rr(borderC, -bw / 2 - 3, -bh / 2 - 3, bw + 6, bh + 6, 17);
       rr(frozen ? '#102430' : '#140F24', -bw / 2, -bh / 2, bw, bh, 14);
-      // 左アイコン（死神の顔：停止中は蒼白）
-      portrait(-bw / 2 + 27, 0, 0.56, frozen ? COL.soul : COL.blood);
-      // 差の秒数
+      // 左アイコン（魂：停止中は蒼白、残り5秒からは赤）
+      drawSoulIcon(-bw / 2 + 27, 2, 0.72, frozen ? COL.soul : urgent ? COL.blood : COL.boneShade);
+      // 残りの秒数
       const numC = frozen ? COL.soul : urgent ? (beat ? COL.blood : '#FF8596') : COL.bone;
       digits(rem, 16, 1, 31, numC);
       // 魂による一時停止ゲージ（停止中のみ下に表示）
-      const fLeft = G.mode === 'goal' ? Math.max(0, G.result.freeze - G.endT) : G.s.freeze;
+      const fLeft = G.s.freeze;
       if (frozen && fLeft > 0) {
         const frac = clamp(fLeft / C.SOUL_FREEZE, 0, 1.5);
         const gw = (bw - 24) * Math.min(1, frac);
         rr(COL.ink, -(bw - 20) / 2, bh / 2 + 5, bw - 20, 8, 4);
         rr(COL.soul, -(bw - 24) / 2, bh / 2 + 6.5, gw, 5, 3);
       }
-      g.restore();
-    }
-
-    // ---- 追いつかれたあとの 3, 2, 1。先の障害物を隠さないよう、主人公の頭の上に出す ----
-    if (doomed()) {
-      const left = G.reaper.left / C.PACE, n = Math.ceil(left), p = n - left, sc = calm.matches ? 1 : lerp(1.6, 1, Math.min(1, p * 5)), c = isFrozen() ? COL.soul : n === 1 ? '#FF5A70' : COL.bone;
-      g.save(); g.translate(X(G.s.x, G.s.z) + 6, Math.max(top - 40, Y(G.s.z, G.s.y) - 150)); g.scale(sc, sc);
-      disc(COL.ink, 0, 0, 37); g.strokeStyle = isFrozen() ? COL.soul : COL.blood; g.lineWidth = 6; g.lineCap = 'round';
-      g.beginPath(); g.arc(0, 0, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left / (C.GRACE / C.PACE)); g.stroke();
-      g.font = `700 50px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c; g.fillText(n, 0, 2);
       g.restore();
     }
 
@@ -97,9 +96,10 @@
       g.restore();
     }
 
-    if (G.mode === 'ready' && G.best) {
-      const bx = G.touch ? V.W / 2 : V.W / 2 - 215, by = G.touch ? 78 : 34;
-      crown(bx - 56, by - 1, COL.bone); digits(C.LIMIT - G.best.rem, bx + 14, by + 1, 30, COL.bone);
+    if (G.mode === 'ready') {   // ステージの番号と、自己ベスト
+      const bx = G.touch ? V.W / 2 - 24 : V.W / 2 - 250, by = G.touch ? 104 : 34, x = bx - (G.best ? 70 : -24);
+      disc(COL.boneShade, x, by, 21); disc('#2A2046', x, by, 18); numeral(G.stage, x, by + 1, 25, COL.white);
+      if (G.best) { crown(bx - 22, by - 1, COL.bone); digits(course.limit - G.best.rem, bx + 46, by + 1, 30, COL.bone); }
     }
     if (G.mode === 'ready' && G.touch) {
       const q = clamp(V.u, 1, 1.7), y = top - 56 * q, move = Math.sin(G.clock * 3), up = move > 0.3, dn = move < -0.3;
@@ -119,24 +119,7 @@
     }
     // ---- スタート 3, 2, 1 カウントダウン & GO! 表示 ----
     if (G.mode === 'count' && G.countNum > 0) {
-      const sub = (G.countT % COUNT_STEP) / COUNT_STEP;
-      const sc = calm.matches ? 1 : lerp(1.55, 1.0, Math.min(1, sub * 3.5));
-      const cy = top + D * 1.15;
-      const col = G.countNum === 1 ? COL.blood : COL.bone;
-      const ringC = G.countNum === 1 ? COL.blood : COL.soul;
-      g.save();
-      g.translate(V.W / 2, cy);
-      // 鼓動する魔法陣リング
-      g.globalAlpha = (1 - sub) * 0.85;
-      g.strokeStyle = ringC; g.lineWidth = 6 * (1 - sub) + 2;
-      g.beginPath(); g.arc(0, 0, 56 + sub * 52, 0, 7); g.stroke();
-      g.globalAlpha = 1;
-      g.scale(sc, sc);
-      g.font = `700 128px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 14; g.strokeStyle = COL.ink; g.lineJoin = 'round';
-      g.strokeText(String(G.countNum), 0, 0);
-      g.fillStyle = col; g.fillText(String(G.countNum), 0, 0);
-      g.restore();
+      bigCount(G.countNum, (G.countT % COUNT_STEP) / COUNT_STEP, G.countNum === 1 ? COL.blood : COL.bone, 1);
     } else if (G.goFlash > 0) {
       const p = 1 - G.goFlash / 0.65;
       const sc = calm.matches ? 1 : lerp(1.35, 1.05, Math.min(1, p * 2.5));
@@ -151,23 +134,14 @@
       g.restore();
     }
 
-    if ((G.mode === 'goal' || G.mode === 'fail') && G.endT > 0.3) {
-      const goal = G.mode === 'goal', h = goal ? 156 : 84, over = top - 130 - h, y = over > 100 ? over : top + 2 * D - h / 2;
-      rr(COL.boneShade, cx - 165, y - 5, 330, h + 10, 25); rr('#140F24', cx - 160, y, 320, h, 20);
-      if (goal) {
-        if (G.result.isBest) { digits(G.result.trainT, cx + 20, y + 50, 72, COL.soul); crown(cx - 108, y + 48, COL.blood); }
-        else { digits(G.result.trainT, cx - 52, y + 50, 72, COL.bone); crown(cx + 98, y + 30, COL.boneShade); digits(C.LIMIT - G.result.old, cx + 98, y + 62, 30, COL.boneShade); }
-      }
-      const by = y + h - 42;
-      retryIcon(cx - 92, by, 17, COL.bone); jumpKey(cx + 30, by, beat);
-    }
+    if ((G.mode === 'goal' || G.mode === 'fail') && G.endT > 0.3) drawResult(beat);
     if (G.paused) {
       const y = top + 2 * D - 50;
       rr(COL.boneShade, cx - 53, y - 3, 106, 106, 26); rr('#140F24', cx - 50, y, 100, 100, 24);
       g.fillStyle = COL.bone; g.fillRect(cx - 24, y + 25, 16, 50); g.fillRect(cx + 8, y + 25, 16, 50);
     }
     // 音・リトライ・オプションアイコン
-    const c = COL.bone, mx = 0, my = 0, q = G.touch ? V.u : 1;
+    const c = COL.bone, q = G.touch ? V.u : 1;
     if (G.touch && (G.mode === 'run' || G.mode === 'count')) {
       g.save(); g.scale(V.u, V.u);
       g.save(); g.translate(V.W / V.u - BTN * 1.5, 33); g.scale(0.7, 0.7); retryIcon(0, 0, 17, c); g.restore();
@@ -182,9 +156,13 @@
     if (G.menu) drawMenu();
     if (G.mode === 'ready') {
       g.save(); g.translate(34 * q, 32 * q); g.scale(q, q);
-      if (G.menu) { line(COL.bone, 6, [[-11, -11], [11, 11]]); line(COL.bone, 6, [[11, -11], [-11, 11]]); } else gear(0, 0, c);
+      if (G.menu) { line(COL.bone, 6, [[-11, -11], [11, 11]]); line(COL.bone, 6, [[11, -11], [-11, 11]]); } else { gear(0, 0, c); mapIcon(68, 0, 1, c); }
       g.restore();
     }
+    drawSpeaker();
+  }
+  function drawSpeaker() {
+    const c = COL.bone, mx = 0, my = 0, q = G.touch ? V.u : 1;
     g.save(); g.translate(V.W - 34 * q, 32 * q); g.scale(q, q);
     poly(c, mx - 14, my - 5, mx - 7, my - 5, mx + 1, my - 12, mx + 1, my + 12, mx - 7, my + 5, mx - 14, my + 5);
     if (SND.muted) { line(COL.blood, 3.5, [[mx + 7, my - 5], [mx + 17, my + 5]]); line(COL.blood, 3.5, [[mx + 17, my - 5], [mx + 7, my + 5]]); }
@@ -192,5 +170,5 @@
     g.restore();
   }
 
-  Object.assign(RUN, { drawMap, drawUI });
+  Object.assign(RUN, { drawBand, drawTrack, drawUI, drawSpeaker });
 })(window.RUN);

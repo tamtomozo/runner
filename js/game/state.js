@@ -1,19 +1,19 @@
 // ゲームの状態（RUN.G）と、始める・終える・時間の計算
 (function (RUN) {
   'use strict';
-  const { C, course, newState, newReaper, reaperX, reaperV, reaperLead } = SIM;
-  const G = RUN.G, { COL, calm, STOP, STRIKE, lerp, camTarget, save } = RUN;
+  const { C, course, stages, newState } = SIM;
+  const G = RUN.G, { COL, calm, camTarget, save, enter, unlock } = RUN;
 
   Object.assign(G, {
     // 進行
-    mode: null,          // ready（出走前）→ count（3, 2, 1）→ run → goal か fail
+    mode: null,          // map（ステージ選び）→ ready（出走前）→ count（3, 2, 1）→ run → goal か fail
     s: null,             // 物理の状態（sim.js の newState）
     clock: 0,            // 起動からの実時間（秒）
     tick: 0, endT: 0,    // 進めた回数、ゴール・時間切れからの時間
     countT: 0, countNum: 0, goFlash: 0,
     paused: false, press: false, result: null,
     rec: null,           // 走りの記録（ゴーストになる）
-    splits: [],          // 各駅を通ったときの死神の時計（trainT）
+    splits: [],          // 各駅を通ったときに使っていた時間（timer）
     split: null,         // 駅で出す自己ベストとの差 { d: 残り時間の差（多ければ +）, t: 出してからの時間 }
     gains: null,         // 結果で出す区間ごとの差。比べる自己ベストがなければ null
     // 見た目
@@ -22,9 +22,11 @@
     loose: null, parts: [], hops: [], slashes: [], scarf: [],        // 失った骨ボード、火花、波紋、斬撃、首のタオル
     // 主人公の予備動作・切り替わり動作（物理入力は遅らせず、短くキレのある補間と伸縮で表現）
     act: { type: '', t: 0, dur: 0 }, anim: null, zMove: 0, wasBrake: false,
-    reaper: null,        // 追ってくる死神の進み方（SIM.newReaper）
-    caught: 0,           // 刈られた位置
-    close: 0,            // 死神の踏み込み（0 奥の道 → 1 主人公のすぐ後ろ）
+    out: null,           // 時間切れで体から抜けた魂 { x, z, t: 抜けてからの実時間 }
+    go: false,           // 結果の画面で選んでいるもの（false もう一度、true マップへ）
+    fresh: 0,            // 開いたばかりで、まだマップで見せていないステージ（なければ 0）
+    map: null,           // マップを開いているときだけ { pos: 主人公のいる所（ステージの番号。橋の上なら小数）, show: 開く場面の時間（なければ null） }
+    veil: 0,             // 場面が変わるときの暗転（1 → 0）
     menu: null,          // オプションを開いているときだけ { sel, armed }
   });
 
@@ -39,58 +41,48 @@
   }
 
   function reset() {
-    G.mode = 'ready'; G.s = newState(); G.reaper = newReaper(); G.rec = []; G.tick = 0; G.endT = 0;
+    G.mode = 'ready'; G.s = newState(); G.rec = []; G.tick = 0; G.endT = 0;
     G.countT = 0; G.countNum = 0; G.goFlash = 0; G.winT = 0; G.winBurst = false;
     G.splits = []; G.split = null; G.gains = null;
     G.press = false; G.result = null; G.loose = null; G.parts = []; G.hops = []; G.slashes = []; G.scarf = [];
-    G.lead = 0; G.close = 0; G.shake = 0; G.freezeFlash = 0; resetAnim(); G.cam = camTarget();
+    G.lead = 0; G.out = null; G.map = null; G.shake = 0; G.freezeFlash = 0; resetAnim(); G.cam = camTarget();
   }
+  // ---- マップ。閉じているステージは選べない ----
+  function openMap() { reset(); G.mode = 'map'; G.map = { pos: G.stage, show: G.fresh ? 0 : null }; G.veil = 1; }
+  function pick(n) {
+    if (!SIM.stages[n] || n > G.open || n === G.stage) return false;
+    enter(n); return true;
+  }
+  function endShow() { G.map.show = null; enter(G.fresh); G.fresh = 0; }   // 開く場面を終え、主人公を新しいステージへ歩かせる
+  function depart() { reset(); G.veil = 1; }
   // ゴースト再生用の経過時間
   const raceT = () => (G.mode === 'ready' || G.mode === 'count') ? 0 : G.mode === 'goal' ? G.result.time + G.endT : G.s.t;
-  // 幽霊列車の進行時間（魂を取って停止中は進まない。ゴール後は停止明けに終点へ流れ込む）
-  const trainClock = () => (G.mode === 'ready' || G.mode === 'count') ? 0 : G.mode === 'goal' ? G.result.trainT + Math.max(0, G.endT - G.result.freeze) : G.s.trainT;
-  // 死神との差（秒）。0 で追いつかれる。ゴール後は、逃げ切ったときの差
-  const remTime = () => {
-    if (G.mode === 'fail') return 0;
-    if (G.mode === 'goal') return Math.max(0, G.reaper.at - G.result.trainT);
-    return Math.max(0, reaperLead(G.reaper, trainClock(), G.s.x));
-  };
-  const doomed = () => G.mode === 'run' && G.reaper.left > 0;   // 追いつかれて、刈られるまでのカウントダウン中
-  const isFrozen = () => (G.mode === 'run' && G.s.freeze > 0) || (G.mode === 'goal' && G.endT < G.result.freeze);
-  // 死神の先頭（鎌の先）。刈るときは主人公のそばで止まり、主人公が逃げ切ったら終点の少し先まで流れて止まる
-  function trainPos(t) {
-    const r = G.reaper;
-    if (G.mode === 'fail') return lerp(G.caught, G.s.x + 0.6, 1 - Math.exp(-G.endT * 8));
-    return t <= r.at ? reaperX(r, t) : course.length + STOP * (1 - Math.exp(-reaperV(r) * (t - r.at) / STOP));
-  }
-  // 死神の奥行き。ふだんは奥の道、追いついたら主人公のすぐ後ろへ踏み込む
-  const trainZ = () => lerp(4.15, G.s.z + 0.75, G.close);
-  // 追いついた死神の大鎌の角度。カウントダウンにつれて振りかぶり（正）、0 で振り下ろす（負）
-  function strike() {
-    if (doomed()) return 0.9 * (1 - G.reaper.left / C.GRACE);
-    if (G.mode !== 'fail') return 0;
-    const t = G.endT / C.PACE;
-    return t < STRIKE ? 0.9 : lerp(0.9, -0.55, Math.min(1, (t - STRIKE) / 0.09));
-  }
-  // 駅を通ったとき: 死神の時計を控え、自己ベストの同じ駅との差を出す
+  // 残り時間（ゲーム内の秒）。ゴール後は、そのときの残り
+  const remTime = () => G.mode === 'fail' ? 0 : Math.max(0, G.mode === 'goal' ? G.result.rem : course.limit - G.s.timer);
+  const isFrozen = () => G.mode === 'run' && G.s.freeze > 0;   // 魂を取って、残り時間が止まっている
+  // 大きく出す残りの秒（5〜1）。出さないときは 0
+  const lastSecs = () => { const n = Math.ceil(remTime() / C.PACE - 1e-9); return G.mode === 'run' && n <= 5 ? n : 0; };
+  // 駅を通ったとき: 使った時間を控え、自己ベストの同じ駅との差を出す
   function passStation() {
-    G.splits.push(G.s.trainT);
+    G.splits.push(G.s.timer);
     const b = G.best && G.best.splits;
-    if (b) G.split = { d: b[G.splits.length - 1] - G.s.trainT, t: 0 };
+    if (b) G.split = { d: b[G.splits.length - 1] - G.s.timer, t: 0 };
   }
-  // 走り終えた区間ごとの、自己ベストとの差。ends: 駅（とゴール）を通ったときの死神の時計
+  // 走り終えた区間ごとの、自己ベストとの差。ends: 駅（とゴール）を通ったときに使っていた時間
   function segmentGains(ends) {
     if (!G.best || !G.best.splits) return null;
-    const b = G.best.splits.concat(C.LIMIT - G.best.rem), at = (a, k) => k ? a[k - 1] : 0;
+    const b = G.best.splits.concat(course.limit - G.best.rem), at = (a, k) => k ? a[k - 1] : 0;
     return ends.map((t, k) => (b[k] - at(b, k)) - (t - at(ends, k)));
   }
-  function fail() { G.caught = G.s.x; G.mode = 'fail'; G.endT = 0; G.gains = segmentGains(G.splits); }
+  function fail() { G.go = false; G.mode = 'fail'; G.endT = 0; G.gains = segmentGains(G.splits); }
   function finish() {
-    G.mode = 'goal'; G.endT = 0; G.gains = segmentGains(G.splits.concat(C.LIMIT - G.s.finishRem));
+    G.mode = 'goal'; G.endT = 0; G.gains = segmentGains(G.splits.concat(course.limit - G.s.finishRem));
     const old = G.best ? G.best.rem : null, isBest = old === null || G.s.finishRem > old;
     const ghost = G.best && G.best.rec ? G.best.ghost : null;
-    const leadG = ghost === null || G.s.finishRem > (G.best.ghostRem === undefined ? -Infinity : G.best.ghostRem);
-    G.result = { time: G.s.finish, rem: G.s.finishRem, trainT: C.LIMIT - G.s.finishRem, freeze: G.s.freeze, old, isBest, ghost };
+    const leadG = ghost === null || G.s.finishRem > G.best.ghostRem;
+    G.result = { time: G.s.finish, rem: G.s.finishRem, timer: course.limit - G.s.finishRem, old, isBest, ghost };
+    if (G.stage + 1 < stages.length && G.open <= G.stage) { unlock(G.stage + 1); G.fresh = G.stage + 1; }
+    G.go = !!G.fresh;
     if (isBest || leadG) {
       G.best = {
         rem: isBest ? G.s.finishRem : old,
@@ -107,5 +99,5 @@
     for (let k = 0; k < n; k++) G.parts.push({ x: G.s.x, y: G.s.y + 0.5, z: G.s.z, vx: G.s.vx * 0.5 + (Math.random() - 0.5) * 10, vy: Math.random() * 9, t: 0.6, c });
   }
 
-  Object.assign(RUN, { raceT, reset, triggerAct, dust, trainClock, finish, fail, passStation, burst, isFrozen, trainPos, remTime, strike, trainZ, doomed });
+  Object.assign(RUN, { raceT, reset, openMap, pick, endShow, depart, triggerAct, dust, finish, fail, passStation, burst, isFrozen, remTime, lastSecs });
 })(window.RUN);

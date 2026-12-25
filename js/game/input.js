@@ -2,14 +2,14 @@
 (function (RUN) {
   'use strict';
   const { C } = SIM;
-  const G = RUN.G, V = RUN.V, { BTN, clamp, REACH, DEAD, cv, reset } = RUN;
+  const G = RUN.G, V = RUN.V, { BTN, clamp, REACH, DEAD, cv, reset, openMap, pick, depart } = RUN;
 
   // ---- 入力 ----
   const held = new Set();
   const MAP = {
     ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd',
     KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd', Space: 'j', KeyZ: 'j', KeyJ: 'j', Enter: 'j',
-    KeyR: 'R', Backspace: 'R', KeyO: 'O', Escape: 'X',
+    KeyR: 'R', Backspace: 'R', KeyO: 'O', Escape: 'X', Digit1: '1', Digit2: '2', Digit3: '3', Numpad1: '1', Numpad2: '2', Numpad3: '3',
   };
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -33,12 +33,23 @@
     const corner = G.touch ? BTN : BTN / V.u;
     if (fromRight < corner && y < corner) return SND.toggle();
     if (G.mode === 'ready' && x < corner && y < corner) return down('O');
+    if (G.mode === 'ready' && !G.menu && x < corner * 2 && y < corner) return down('X');
     if (G.menu) {
       const i = [0, 1].find(n => { const b = RUN.menuBtn(n); return Math.abs(x * V.u - b.x) < b.w / 2 && Math.abs(y * V.u - b.y) < b.h / 2; });
       if (i !== undefined) return RUN.choose(i);
       const b = RUN.menuBtn(0), far = Math.abs(x * V.u - V.W / 2) > b.w + b.q * 30 || Math.abs(y * V.u - b.y) > b.h / 2 + b.q * 20;
       if (far) G.menu = null;
       return;
+    }
+    const on = b => Math.abs(x * V.u - b.x) < b.w / 2 && Math.abs(y * V.u - b.y) < b.h / 2;
+    if (G.mode === 'map') {   // 島を押すと歩いていき、いる島をもう一度押すと出発する
+      const n = SIM.stages.findIndex((q, n) => on(RUN.islandBox(n)));
+      if (G.map.show !== null) return RUN.endShow();
+      return n < 0 ? undefined : n === G.stage ? down('j') : choose(n);
+    }
+    if ((G.mode === 'goal' || G.mode === 'fail') && settled()) {
+      const i = [0, 1].findIndex(i => on(RUN.resultBtn(i)));
+      if (i >= 0) { G.go = !!i; return down('j'); }
     }
     if (e.pointerType === 'mouse') return;
     if ((G.mode === 'run' || G.mode === 'count') && fromRight < BTN * 2 && y < BTN) return down('R');
@@ -63,8 +74,11 @@
     const brake = steer && x < -DEAD * 1.6 && -x > Math.abs(y);
     return { dx: brake ? -1 : steer || G.mode === 'run' ? 1 : 0, dz: steer && !brake && Math.abs(y) > DEAD ? -Math.sign(y) : 0, jump: taps.size > 0 };
   }
+  const settled = () => G.endT / C.PACE > (G.touch ? 1 : 0.5);   // 走りの勢いで押したものを、結果の画面で受け取らない
+  const choose = n => SND.play(pick(n) ? 'jump' : 'ditch');
   function down(k) {
-    if (k === 'O' || k === 'X') { if (G.menu) G.menu = null; else if (k === 'O' && G.mode === 'ready') G.menu = { sel: 0, armed: 0 }; return; }
+    if (k === 'X' && !G.menu) { if (G.mode === 'ready' || (G.mode === 'goal' || G.mode === 'fail') && settled()) openMap(); return; }
+    if (k === 'O' || k === 'X') { if (G.menu) G.menu = null; else if (G.mode === 'ready') G.menu = { sel: 0, armed: 0 }; return; }
     if (G.menu) {
       if (k === 'l' || k === 'r') { G.menu.sel = k === 'r' ? 1 : 0; G.menu.armed = 0; }
       else if (k === 'j') RUN.choose(G.menu.sel);
@@ -72,8 +86,20 @@
       return;
     }
     if (G.paused) { G.paused = false; if (k !== 'R') return; }
+    if (G.mode === 'map') {
+      if (G.map.show !== null) RUN.endShow();   // 開く場面は、何か押せば飛ばせる
+      else if (k === 'j') { SND.play('go'); depart(); }
+      else if (k === 'r' || k === 'u') choose(G.stage + 1); else if (k === 'l' || k === 'd') choose(G.stage - 1);
+      else if (SIM.stages[k - 1] && k - 1 !== G.stage) choose(k - 1);
+      return;
+    }
     if (k === 'R') return reset();
-    if ((G.mode === 'goal' || G.mode === 'fail') && k === 'j') { if (G.endT / C.PACE > (G.touch ? 1 : 0.5)) reset(); return; }
+    if (G.mode === 'goal' || G.mode === 'fail') {
+      if (!settled()) return;
+      if (k === 'j') { if (G.go) openMap(); else reset(); }
+      else if ((k === 'l' || k === 'r') && G.go !== (k === 'r')) { G.go = k === 'r'; SND.play('land'); }
+      return;
+    }
     if (k === 'j' && (G.mode === 'ready' || G.mode === 'run')) G.press = true;
   }
 

@@ -2,16 +2,11 @@
 (function (S3) {
   'use strict';
   const T = window.THREE;
-  const { time, reap, mistC, portalC, heroRim, heroLens, heroScale, ghostC, layerOf, SOUL } = S3;
+  const { time, mistC, portalC, heroRim, heroLens, heroScale, ghostC, soulOn, layerOf, SOUL } = S3;
 
   // ---- 材質 ----
-  // マントのはためき。鎌の先端が x = 0 なので、体（x = -1.1）より後ろほど大きく波打つ
-  const WAVE = `
-    float s = max(0.0, -1.1 - p.x);
-    p.z += sin(rt * 6.2 + p.x * 2.4 + p.y * 1.5) * 0.16 * s;
-    p.y += sin(rt * 5.1 + p.x * 1.9) * 0.085 * s;`;
   const vert = move => `
-    varying vec3 vC; varying vec3 vW; varying vec2 vU; uniform float rt; uniform float t;
+    varying vec3 vC; varying vec3 vW; varying vec2 vU; uniform float t;
     void main() {
       vC = vec3(1.0); vU = uv;
       #ifdef USE_COLOR_ALPHA
@@ -29,7 +24,7 @@
     }`;
   // 自分で光る部品。flow = 1 で進む向きに光が流れる
   const glow = (flow, move) => new T.ShaderMaterial({
-    vertexColors: true, side: T.DoubleSide, uniforms: { t: time, rt: reap.t, flow: { value: flow } }, vertexShader: vert(move),
+    vertexColors: true, side: T.DoubleSide, uniforms: { t: time, flow: { value: flow } }, vertexShader: vert(move),
     fragmentShader: `
       varying vec3 vC; varying vec3 vW; uniform float t, flow;
       void main() {
@@ -40,14 +35,14 @@
   });
   // 中心ほど濃い、やわらかい丸（霧・影・後光）
   const soft = (add, out) => new T.ShaderMaterial({
-    uniforms: { t: time, rt: reap.t, tint: mistC }, vertexShader: vert(), transparent: true, depthWrite: false,
+    uniforms: { t: time, tint: mistC }, vertexShader: vert(), transparent: true, depthWrite: false,
     ...(add ? { blending: T.AdditiveBlending } : {}),
     fragmentShader: `varying vec3 vC; varying vec2 vU; uniform vec3 tint;
       void main() { float a = max(0.0, 1.0 - length(vU * 2.0 - 1.0)); ${out} }`,
   });
-  // 血の沼。波線は2D版と同じく1マスに3本
+  // 血の沼。波線は1マスに3本
   const liquid = () => new T.ShaderMaterial({
-    uniforms: { t: time, rt: reap.t }, vertexShader: vert(),
+    uniforms: { t: time }, vertexShader: vert(),
     fragmentShader: `
       varying vec3 vW; uniform float t;
       void main() {
@@ -64,7 +59,7 @@
   });
   // 終点の門の中。渦を巻く光
   const portal = () => new T.ShaderMaterial({
-    side: T.DoubleSide, uniforms: { t: time, rt: reap.t, tint: portalC }, vertexShader: vert('vU = position.xy;'),
+    side: T.DoubleSide, uniforms: { t: time, tint: portalC }, vertexShader: vert('vU = position.xy;'),
     fragmentShader: `
       varying vec2 vU; uniform float t; uniform vec3 tint;
       void main() {
@@ -76,22 +71,6 @@
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
-  // 光を受ける死神の布と骨。輪郭が光って闇に浮く。止まっている間は青白く凍る
-  function reaperMat(cloak) {
-    const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: cloak });
-    m.onBeforeCompile = s => {
-      s.uniforms.rt = reap.t; s.uniforms.rim = reap.rim; s.uniforms.ice = reap.ice;
-      if (cloak) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float rt;')
-        .replace('#include <begin_vertex>', `vec3 transformed = position; { vec3 p = position; ${WAVE} transformed = p; }`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rim; uniform float ice;')
-        .replace('#include <opaque_fragment>', `
-          float edge = pow(1.0 - abs(normal.z), 2.5);
-          outgoingLight = mix(outgoingLight, vec3(0.05, 0.35, 0.38) * (0.4 + dot(outgoingLight, vec3(2.0))), ice * 0.65) + rim * edge * 0.5;
-          #include <opaque_fragment>`);
-    };
-    m.customProgramCacheKey = () => 'reaper' + cloak;
-    return m;
-  }
   // 主人公とゴーストの体。部品を1つのメッシュにまとめてあり、頂点の bone が何番の行列（bones）で動くかを表す
   const BONES = 18;   // 行列の数
   const boneHead = `attribute float bone; uniform mat4 bones[${BONES}];`;
@@ -130,19 +109,37 @@
         gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
       }`,
   });
+  // 魂の陰影。自分でも光るので影の側も暗くしすぎず、深い青緑に落として丸みを見せる
+  const SOUL_LIGHT = `${HERO_LIGHT}
+    vec3 soulShade(vec3 n, vec3 base, float gloss) {
+      float lit = smoothstep(-0.05, 1.0, dot(n, KEY)), edge = pow(1.0 - max(dot(n, EYE), 0.0), 2.6);
+      vec3 c = base * mix(vec3(0.07, 0.24, 0.34), vec3(1.35), lit);
+      return c + vec3(0.16, 0.85, 0.85) * edge * 0.55 + vec3(0.9) * pow(max(dot(n, normalize(KEY + EYE)), 0.0), 42.0) * gloss;
+    }`;
+  const soulMat = place => new T.ShaderMaterial({
+    vertexColors: true,
+    vertexShader: `varying vec3 vN; varying vec4 vC; void main() { vC = color; ${place} gl_Position = projectionMatrix * viewMatrix * p; }`,
+    fragmentShader: `varying vec3 vN; varying vec4 vC; ${SOUL_LIGHT} void main() { gl_FragColor = vec4(pow(soulShade(normalize(vN), vC.rgb, vC.a), vec3(1.0 / 2.2)), 1.0); }`,
+  });
   const heroUni = { rim: heroRim, lens: heroLens, scale: heroScale };
   const heroMat = bones => litMat({ ...heroUni, bones }, 0.35, boneHead + 'uniform vec3 scale;', 'mat4 b = bones[int(bone + 0.5)]; vN = mat3(b) * normal / scale; vec4 p = b * vec4(position, 1.0);');
   const towelMat = () => litMat(heroUni, 0, '', 'vN = normal; vec4 p = vec4(position, 1.0);', true);
   const boardMat = () => litMat({ rim: { value: SOUL.clone().multiplyScalar(0.1) }, lens: { value: SOUL } }, 0.75, '', 'vN = mat3(instanceMatrix) * normal; vec4 p = instanceMatrix * vec4(position, 1.0);');
   const heroShadowMat = bones => boned(bones, 'void main() { gl_Position = projectionMatrix * POSE * vec4(position, 1.0); }', {});
+  // 自己ベストのゴーストと、時間切れで抜けた魂の体。soulOn = 1 のときは魂で、陰影のついた立体にする
   // ゴースト。先に奥行きだけを描き、手前の面だけを半透明で重ねる（手足が透けて濁らない）
   // bones を渡すと体用、渡さないと骨ボード用
   const GHOST = 'varying vec3 vP; void main() { vec4 v = POSE * vec4(position, 1.0); vP = v.xyz; gl_Position = projectionMatrix * v; }';
-  const ghostMat = (solid, bones) => (bones ? boned.bind(null, bones, GHOST) : o => new T.ShaderMaterial({ ...o, vertexShader: GHOST.replace('POSE', 'viewMatrix * modelMatrix * instanceMatrix') }))({
-    uniforms: { tint: ghostC }, transparent: !solid, colorWrite: !solid,
-    fragmentShader: `varying vec3 vP; uniform vec3 tint;
+  const GHOST_BODY = 'uniform vec3 scale; varying vec3 vN; varying vec4 vC; ' + GHOST.replace('void main() {', 'void main() { vC = color; vN = mat3(bones[int(bone + 0.5)]) * normal / scale;');
+  const ghostMat = (solid, bones) => (bones ? boned.bind(null, bones, GHOST_BODY) : o => new T.ShaderMaterial({ ...o, vertexShader: GHOST.replace('POSE', 'viewMatrix * modelMatrix * instanceMatrix') }))({
+    uniforms: bones ? { tint: ghostC, soulOn, scale: heroScale } : { tint: ghostC }, transparent: !solid, colorWrite: !solid, vertexColors: !!bones,
+    fragmentShader: `varying vec3 vP; uniform vec3 tint; ${bones ? 'uniform float soulOn; varying vec3 vN; varying vec4 vC;' + SOUL_LIGHT : ''}
       void main() { vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); float e = 1.0 - abs(n.z);
-        gl_FragColor = vec4(pow(tint, vec3(1.0 / 2.2)) * (0.62 + 0.6 * e), 0.42 + 0.4 * e); }`,
+        gl_FragColor = vec4(pow(tint, vec3(1.0 / 2.2)) * (0.62 + 0.6 * e), 0.42 + 0.4 * e);
+        ${bones ? `if (soulOn > 0.5) {
+          vec3 m = normalize(vN); float l = dot(vC.rgb, vec3(0.3, 0.6, 0.1));   // 服や髪の明るさの差だけを残し、全身を魂の色にする
+          gl_FragColor = vec4(pow(soulShade(m, tint * mix(0.35, 1.2, sqrt(l)), 0.5 * vC.a), vec3(1.0 / 2.2)), 0.93);
+        }` : ''} }`,
   });
   // 遠景。足元ほど霧に沈む
   function sceneryMat(layer) {
@@ -163,13 +160,13 @@
   function matFor(name, kind) {
     if (name === 'Ring') return new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
     if (name === 'Board') return boardMat();
+    if (name === 'Soul') return soulMat('vN = mat3(instanceMatrix) * normal; vec4 p = instanceMatrix * vec4(position, 1.0);');
     if (kind === 'liquid') return liquid();
     if (kind === 'portal') return portal();
-    if (kind === 'glow') return glow(name === 'Boost' ? 1 : 0, name === 'ReaperCloak' ? WAVE : name === 'LanternFire' ? 'p.x += sin(t * 9.0 + p.y * 9.0) * 0.12 * max(0.0, p.y - 1.36);' : '');
-    if (name.startsWith('Reaper')) return reaperMat(name === 'ReaperCloak');
+    if (kind === 'glow') return glow(name === 'Boost' ? 1 : 0, name === 'LanternFire' ? 'p.x += sin(t * 9.0 + p.y * 9.0) * 0.12 * max(0.0, p.y - 1.36);' : '');
     if (layerOf[name]) return sceneryMat(layerOf[name]);
     return new T.MeshLambertMaterial({ vertexColors: true });
   }
 
-  Object.assign(S3, { BONES, heroShadowMat, ghostMat, matFor, heroMat, towelMat, soft });
+  Object.assign(S3, { BONES, heroShadowMat, ghostMat, matFor, heroMat, towelMat, soulMat, soft });
 })(window.STAGE3D);

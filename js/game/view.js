@@ -4,7 +4,7 @@
   const G = RUN.G, V = RUN.V, { D, TOP, S, SH, RISE } = RUN;
 
   const cv = document.getElementById('c'), main = cv.getContext('2d');
-  const S3 = window.STAGE3D || null, in3d = () => !!(S3 && S3.ready);   // index.html（3D版）のときだけ、世界と主人公を js/draw3d/ が描く
+  const S3 = window.STAGE3D, in3d = () => S3.ready;   // コースと主人公は js/draw3d/ が描く。読み込み前と、WebGL が使えないときは false
 
   // ---- 画面 ----
   V.W = 960; V.H = 540; V.k = 1; V.fy = 466; V.oy = 0; V.u = 1;
@@ -16,7 +16,7 @@
     if (G.touch && flip) RUN.halt();
     V.fy = TOP + 4 * D + (V.H - 540) / 2;
     V.resized = true;
-    if (S3) S3.resize(V.W, V.H, V.k, w, h, V.fy);
+    S3.resize(V.W, V.H, V.k, w, h, V.fy);
   }
   addEventListener('resize', resize);
   const camTarget = () => G.s.x - V.W / S * ((G.touch && V.W > V.H ? 0.26 : 0.2) - 0.09 * G.lead);
@@ -35,8 +35,7 @@
     function rr(c, x, y, w, h, r) { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); }
     return { g, poly, line, disc, rr };
   }
-  const mainPen = pen(main), { g, poly, line, disc, rr } = mainPen;
-  const quad = (c, x0, x1, z0, z1) => poly(c, X(x0, z0), Y(z0), X(x1, z0), Y(z0), X(x1, z1), Y(z1), X(x0, z1), Y(z1));
+  const { g, poly, line, disc, rr } = pen(main);
 
-  Object.assign(RUN, { camTarget, cv, in3d, Y, X, g, poly, line, disc, quad, rr, rise, S3, mainPen, pen, resize });
+  Object.assign(RUN, { camTarget, cv, in3d, Y, X, g, poly, line, disc, rr, rise, S3, pen, resize });
 })(window.RUN);

@@ -1,4 +1,4 @@
-// 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。2D版と3D版が同じものを使う
+// 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。コースの主人公と、マップの小さな絵が同じものを使う
 (function (RUN) {
   'use strict';
   const { C } = SIM;
@@ -28,7 +28,7 @@
       lean: v[1], legs: [[v[2], v[3]], [v[4], v[5]]], arms: [[v[6], v[7]], [v[8], v[9]]],
       spin: back * Math.min(1, k / SLAM) - 0.28 * ease(k, WAKE, 0.76) + (Math.PI * 0.5 + 0.28) * ease(k, 0.75, 1),
       hop: k < SLAM ? Math.sin(k / SLAM * Math.PI) * 30 : k < 0.54 ? Math.sin((k - SLAM) / (0.54 - SLAM) * Math.PI) * 8 : 0,   // 跳ね上がりと、落ちたあとの弾み
-      splay: ease(k, 0.28, SLAM) - ease(k, WAKE, 0.76),   // 大の字の開き具合（3D版で使う）
+      splay: ease(k, 0.28, SLAM) - ease(k, WAKE, 0.76),   // 大の字の開き具合
     };
   }
   // 転倒中の腰の高さ: 体のいちばん低いところが地面に着く高さ
@@ -45,7 +45,7 @@
 
   // ---- 主人公：かっこ悪い完全防備の脱出者（ヘルメット・ひざ/ひじサポーター・ゴーグル） ----
   // pose: run air glide skate stun fall idle set win lose。ph は走りの位相（stun のときは転倒の進み具合 0〜1）
-  // 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。2Dの figure と3Dの js/draw3d/hero.js が同じものを使う
+  // 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。js/draw2d/figure.js と js/draw3d/hero.js が同じものを使う
   function bodyPose(pose, ph, speed, vy, opts) {
     const ghost = !!opts.ghost, swing = opts.swing || 0;
     const wt = opts.winT === undefined ? 1 : opts.winT;
