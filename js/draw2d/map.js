@@ -3,7 +3,7 @@
   'use strict';
   const { stages } = SIM;
   const G = RUN.G, V = RUN.V, {
-    CAST, COL, FONT, D, SHOW, clamp, lerp, calm, g, poly, line, disc, rr, figure, crown, digits, retryIcon, mapIcon, jumpKey, keycap, arrow, lock,
+    CAST, COL, FONT, D, SHOW, clamp, lerp, calm, g, poly, line, disc, rr, figure, crown, digits, retryIcon, mapIcon, jumpKey, arrow, lock,
   } = RUN;
 
   const numeral = (n, x, y, size, c) => { g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText(n + 1, x, y); };
@@ -88,7 +88,6 @@
       g.restore();
       g.restore();
     }
-    if (!G.touch) { const a = castBox(tall() ? 0 : CAST - 1), x = a.x + (a.w / 2 + 34 * q) * (tall() ? -1 : 1); keycap(x, a.y - 22, 36); arrow(x, a.y - 22, -Math.PI / 2); keycap(x, a.y + 26, 36); arrow(x, a.y + 26, Math.PI / 2); }
   }
 
   function drawWorld() {
@@ -121,8 +120,6 @@
     g.save(); g.translate(hx, hy + bob); g.scale(d < 0 ? -1 : 1, 1);
     figure(0, 0, walk ? 'run' : 'idle', G.clock * 11, 8, 0, '', true, 1.15 * q, { who: G.who }); g.restore();
     drawCast(q);
-    // 操作の図
-    if (!G.touch) { const y = V.H - 40, x = V.W / 2; if (G.open) { keycap(x - 170, y, 40); arrow(x - 170, y, Math.PI); keycap(x - 118, y, 40); arrow(x - 118, y, 0); } jumpKey(x + (G.open ? 20 : 0), y, Math.floor(G.clock * 2) % 2 === 0); }
     RUN.drawSpeaker();
   }
 

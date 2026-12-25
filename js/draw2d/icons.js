@@ -90,5 +90,5 @@
     g.fillStyle = COL.soul; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 20px "Yu Gothic","Hiragino Sans","Noto Sans JP",sans-serif`; g.fillText('魂', 0, 1);
     g.restore();
   }
-  Object.assign(RUN, { drinkIcon, stopwatch, lock, gain, gainCol, eye, trash, mapIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
+  Object.assign(RUN, { drinkIcon, stopwatch, lock, gain, gainCol, eye, trash, mapIcon, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
 })(window.RUN);
