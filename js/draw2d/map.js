@@ -3,7 +3,7 @@
   'use strict';
   const { course, stages } = SIM;
   const G = RUN.G, V = RUN.V, {
-    COL, FONT, D, SHOW, clamp, lerp, calm, g, poly, line, disc, rr, figure, crown, digits, retryIcon, mapIcon, jumpKey, keycap, arrow, lock,
+    CAST, COL, FONT, D, SHOW, clamp, lerp, calm, g, poly, line, disc, rr, figure, crown, digits, retryIcon, mapIcon, jumpKey, keycap, arrow, lock,
   } = RUN;
 
   const numeral = (n, x, y, size, c) => { g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${size}px ${FONT}`; g.fillText(n + 1, x, y); };
@@ -76,6 +76,21 @@
     for (let t = edge; t <= end; t += 0.045) { const [x, y] = at(t); line(COL.bone, 5 * q, [[x - 1.5 * q, y - 7 * q], [x + 1.5 * q, y + 7 * q]]); }   // 骨の踏み板
   }
 
+  // ---- 主人公を選ぶ札。横長の画面では左上、縦長では右上（音の印の下）に並べる ----
+  const castBox = n => { const q = size(), w = 88 * q, h = 104 * q; return { x: (tall() ? V.W - 20 * q - w * 2 - 10 * q : 20 * q) + w / 2 + n * (w + 10 * q), y: (tall() ? 74 * V.u : 20 * q) + h / 2, w, h }; };
+  function drawCast(q) {
+    for (let n = 0; n < CAST; n++) {
+      const b = castBox(n), on = n === G.who;
+      g.save(); g.translate(b.x, b.y); g.scale(q, q);
+      rr(on ? COL.soul : COL.bandEdge, -45, -53, 90, 106, 18); rr(on ? '#2E2450' : '#140F24', -41, -49, 82, 98, 15);
+      g.save(); g.beginPath(); g.roundRect(-41, -49, 82, 98, 15); g.clip(); figure(-2, 42, 'idle', 0, 0, 0, '', true, 0.98, { who: n });
+      if (!on) { g.globalAlpha = 0.55; rr('#140F24', -41, -49, 82, 98, 15); g.globalAlpha = 1; }   // 選んでいないほうは暗くする
+      g.restore();
+      g.restore();
+    }
+    if (!G.touch) { const a = castBox(tall() ? 0 : CAST - 1), x = a.x + (a.w / 2 + 34 * q) * (tall() ? -1 : 1); keycap(x, a.y - 22, 36); arrow(x, a.y - 22, -Math.PI / 2); keycap(x, a.y + 26, 36); arrow(x, a.y + 26, Math.PI / 2); }
+  }
+
   function drawWorld() {
     const q = size(), m = G.map, t = calm.matches ? 0 : G.clock, last = stages.length - 1;
     const sky = g.createLinearGradient(0, 0, 0, V.H); sky.addColorStop(0, COL.void); sky.addColorStop(0.55, COL.horizon); sky.addColorStop(1, '#0B0714');
@@ -104,7 +119,8 @@
     const [hx, hy] = way(m.pos), d = G.stage - m.pos, walk = Math.abs(d) > 0.001, bob = walk || calm.matches ? 0 : Math.sin(G.clock * 0.9 + G.stage * 2) * 3;
     oval(COL.shade, hx, hy + 2 * q, 24 * q, 7 * q);
     g.save(); g.translate(hx, hy + bob); g.scale(d < 0 ? -1 : 1, 1);
-    figure(0, 0, walk ? 'run' : 'idle', G.clock * 11, 8, 0, COL.suit, true, 1.15 * q); g.restore();
+    figure(0, 0, walk ? 'run' : 'idle', G.clock * 11, 8, 0, '', true, 1.15 * q, { who: G.who }); g.restore();
+    drawCast(q);
     // 操作の図
     if (!G.touch) { const y = V.H - 40, x = V.W / 2; if (G.open) { keycap(x - 170, y, 40); arrow(x - 170, y, Math.PI); keycap(x - 118, y, 40); arrow(x - 118, y, 0); } jumpKey(x + (G.open ? 20 : 0), y, Math.floor(G.clock * 2) % 2 === 0); }
     RUN.drawSpeaker();
@@ -132,5 +148,5 @@
     if (!G.touch) jumpKey(cx, y + h - 27, beat);
   }
 
-  Object.assign(RUN, { numeral, islandBox, drawWorld, resultBtn, drawResult });
+  Object.assign(RUN, { numeral, islandBox, castBox, drawWorld, resultBtn, drawResult });
 })(window.RUN);

@@ -1021,6 +1021,164 @@ def hero_bag():
     return p
 
 
+# ---- もう1人の主人公（やる気のないOL）。寸法と関節の位置は、サラリーマンと同じ ----
+CARDI, CARDI_D, BLOUSE, SKIRT, SKIRT_D = '#6FCBAE', '#469C84', '#F6F0E8', '#5E6A9C', '#454F7C'
+OL_SKIN, OL_HAIR, TIGHTS, SANDAL, STRAP = '#F3D9C6', '#8C5640', '#D2A68E', '#F4F1F6', '#F08CA8'
+CORD, POLY, SHOP = '#35B4E6', '#F1F5FA', '#2FA866'
+OL_GLOSS = {CARDI: 0.05, CARDI_D: 0.05, BLOUSE: 0.12, SKIRT: 0.12, OL_SKIN: 0.22, OL_HAIR: 0.45, TIGHTS: 0.25, SANDAL: 0.4, STRAP: 0.4, CORD: 0.4, POLY: 0.6, SHOP: 0.5, INK: 0.6, WHITE: 0.5,
+            BRUISE: 0.1, '#D8283C': 0.4, '#BDEBFF': 0.9, '#7CC8F0': 0.7}
+
+
+def ol_torso():
+    p = Part(OL_GLOSS)
+    wide = lambda q, j, i: Vector((q.x, q.y * 1.1, q.z))
+    lathe(p, [(5.7, 4), (5.5, 8), (6.0, 14), (6.3, 18.6), (5.0, 22.6), (3.2, 25), (0, 25.4)], 22, BLOUSE, wob=wide)
+    lathe(p, [(0, -11.5), (8.2, -13.6), (8.35, -13.0), (7.6, -6), (7.0, -2), (6.3, 2), (5.8, 5.6), (5.5, 5.8)], 24, SKIRT, wob=wide)
+    lathe(p, [(5.9, 4.8), (6.05, 5.0), (6.0, 6.4), (5.7, 6.5)], 24, SKIRT_D, wob=wide)
+    # 肩からずり落ちたカーディガン。前は開けたまま
+    prof = [(7.9, -2.5), (7.5, 0.5), (7.0, 5), (7.0, 10), (7.5, 14.5), (8.0, 17.4)]
+    front = [1.25, 1.1, 0.95, 0.85, 0.85, 0.95]
+    n = 26
+    def pt(i, j):
+        r, z = prof[i]
+        a = front[i] + (math.tau - 2 * front[i]) * j / n
+        r *= 1 + 0.03 * math.sin(j * 1.5 + i * 2.4) * (1 if 0 < j < n else 0)
+        return (r * math.cos(a), r * math.sin(a) * 1.1, z + (0.8 * math.sin(j * 1.1) if i in (0, 5) else 0))
+    for i in range(len(prof) - 1):
+        for j in range(n):
+            p.face([pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j)], CARDI)
+    for j in (0, n):
+        tube(p, [pt(i, j) for i in range(len(prof))], [0.8] * len(prof), 6, CARDI_D)
+    tube(p, [pt(5, j) for j in range(n + 1)], [1.15] * (n + 1), 7, CARDI_D)
+    tube(p, [pt(0, j) for j in range(n + 1)], [0.8] * (n + 1), 6, CARDI_D)
+    for sg in (1, -1):   # ブラウスの襟と、首から下げた社員証のひも（札はゲーム側で描く）
+        tube(p, [(1.4, sg * 4.3, 24.8), (4.2, sg * 3.6, 24.0), (6.0, sg * 1.6, 20.6)], [0.9, 1.3, 0.3], 6, BLOUSE, k=0.93)
+        tube(p, [(-3.2, sg * 2.6, 24.6), (1.0, sg * 4.6, 24.4), (5.4, sg * 3.6, 21.4), (7.0, sg * 1.6, 18.4), (7.4, 0, 16.6)], [0.42] * 5, 5, CORD)
+    return p
+
+
+def ol_head():
+    p = Part(OL_GLOSS)
+    tube(p, [(0, 0, -2), (1, 0, 6)], [2.9, 3.0], 14, OL_SKIN)
+    old = set(p.bm.faces)
+    p.ball(2, 0, 12, 9.3, OL_SKIN, sub=4)
+    skull_ = set(p.bm.faces) - old
+    stain(p, skull_, BRUISE, lambda c: 0.4 * math.exp(-((abs(c.y) - 3.9) / 2.4) ** 2 - ((c.z - 9.8) / 1.6) ** 2) * (1 if c.x > 7 else 0))
+    p.ball(11.3, 0, 8.9, 1.15, OL_SKIN, sub=2)
+    for sg in (1, -1):
+        # 上の空を見ているだけの、眠そうな目
+        mark = len(p.bm.verts)
+        p.ball(0, 0, 0, 3.3, WHITE, scale=(0.5, 0.95, 0.95), sub=3)
+        p.ball(1.4, 0, 0.35, 1.3, INK, scale=(0.5, 1, 1), sub=2)
+        p.ball(0.1, 0, 2.0, 3.35, OL_SKIN, scale=(0.53, 1, 0.52), sub=3, k=0.85)
+        tube(p, [(0.9, -sg * 2.6, 0.95), (1.95, 0, 0.75), (1.0, sg * 3.2, 0.5), (0.3, sg * 4.3, 0.1)], [0.3, 0.55, 0.5, 0], 6, INK)
+        p.ball(0.1, 0, -3.0, 2.8, BRUISE, scale=(0.45, 0.9, 0.26), sub=2)
+        tube(p, [(0.3, -2.4, 4.9), (0.6, 0, 5.2), (0.2, 2.4, 5.0)], [0.3, 0.55, 0.3], 6, OL_HAIR)
+        since(p, mark, Matrix.Translation((10.1, sg * 3.9, 11.6)) @ Matrix.Rotation(-sg * 0.1, 4, 'X'))
+    # 寝ぐせのついた髪。前髪は左右に割れ、横の毛があごまで垂れる
+    p.ball(-0.6, 0, 13.4, 10.2, OL_HAIR, scale=(1, 1.02, 1), sub=3)
+    for sg in (1, -1):
+        tube(p, [(4.5, sg * 6.5, 20), (6.0, sg * 9.3, 14), (5.4, sg * 9.8, 7), (6.2, sg * 8.8, 0.5)], [2.0, 2.0, 1.5, 0], 7, OL_HAIR)
+        tube(p, [(1.0, sg * 7.5, 18), (1.4, sg * 10.0, 12), (0.6, sg * 9.8, 5)], [2.4, 2.0, 0], 7, OL_HAIR)
+        tube(p, [(5.0, sg * 1.0, 21.6), (9.4, sg * 3.4, 19.2), (10.4, sg * 6.0, 16.0)], [1.9, 1.6, 0], 7, OL_HAIR)
+    for a, b, c in [((0, -1, 22), (2, -2, 27), (6, -4, 28)), ((-4, 3, 22), (-6, 5, 26), (-10, 6, 26)), ((-7, -4, 19), (-11, -6, 21), (-14, -7, 19.5)), ((2, 3, 22), (4, 5, 25.5), (8, 6.5, 25))]:
+        tube(p, [a, b, c], [1.3, 0.8, 0], 6, OL_HAIR)
+    p.ball(-10.2, 0, 10.6, 2.3, STRAP, scale=(0.7, 1.15, 1.15), sub=2)   # 髪ゴム
+    since(p, 0, Matrix.Scale(HEAD_K, 4))
+    return p
+
+
+def ol_tail():
+    """後ろで結んだ髪。原点は結び目で、下へ垂れる"""
+    p = Part(OL_GLOSS)
+    tube(p, [(0.6, 0, 1), (-1.2, 0, -2.5), (-1.6, 0.4, -7), (-0.6, -0.3, -12), (0.8, 0.2, -17)], [1.6, 3.2, 3.4, 2.3, 0], 9, OL_HAIR)
+    tube(p, [(-1.0, 1.2, -4), (-2.8, 2.4, -9), (-2.2, 3.0, -13)], [1.7, 1.2, 0], 6, OL_HAIR)
+    return p
+
+
+def ol_lens():
+    """ドリンクの間だけ、目が光る"""
+    p = Part({WHITE: 1})
+    for sg in (1, -1):
+        p.ball(11.4, sg * 3.9, 11.5, 3.1, WHITE, 'glow', scale=(0.3, 1, 0.9), sub=2)
+    since(p, 0, Matrix.Scale(HEAD_K, 4))
+    return p
+
+
+def ol_mouth(kind):
+    """どれも開いた口。0 = ぽかん（よだれつき）、1 = 叫ぶ、2 = 気の抜けた笑い"""
+    p, red = Part(OL_GLOSS), '#D8283C'
+    w, h, z = ((2.1, 2.5, 4.9), (2.8, 3.3, 4.5), (3.0, 1.7, 5.0))[kind]
+    p.ball(9.1, 0, z, 1, INK, scale=(1.35, w, h), sub=3)
+    p.ball(9.7, 0, z - h * 0.42, 1, red, scale=(1.1, w * 0.78, h * 0.5), sub=2)
+    if kind == 0:
+        p.ball(9.9, -1.9, z - 2.6, 0.62, '#BDEBFF', scale=(0.8, 1, 2.2), sub=2)
+    since(p, 0, Matrix.Scale(HEAD_K, 4))
+    return p
+
+
+def ol_arm_up():
+    p = Part(OL_GLOSS)
+    lathe(p, [(3.9, -7), (4.3, -2), (3.7, 2.2), (0, 3.8)], 16, BLOUSE)
+    lathe(p, [(3.9, -14), (4.6, -10), (4.6, -7), (5.3, -4.4), (5.5, -3.0), (4.4, -2.6)], 16, CARDI, wob=crumple(0.03, 3))
+    slim(p)
+    return p
+
+
+def ol_arm_low():
+    """指先しか出ない、長すぎるそで"""
+    p = Part(OL_GLOSS)
+    p.ball(0, 0, 0, 4.1, CARDI, sub=2)
+    lathe(p, [(0, -11.6), (4.7, -12.4), (5.2, -11.6), (4.5, -8.6), (4.8, -5), (4.1, 0)], 16, CARDI, wob=crumple(0.04, 7))
+    lathe(p, [(4.6, -12.7), (5.3, -12.4), (5.3, -10.9), (4.6, -10.6)], 16, CARDI_D)
+    slim(p)
+    p.ball(0, 0, -13.4, 2.6, OL_SKIN, scale=(1, 0.85, 1), sub=2)
+    return p
+
+
+def ol_leg_up():
+    p = Part(OL_GLOSS)
+    lathe(p, [(3.9, -17), (4.6, -8)], 16, TIGHTS)
+    lathe(p, [(4.8, -13.4), (7.0, -13.9), (7.2, -13.0), (6.9, -6), (6.4, -2), (5.4, 1), (0, 4)], 18, SKIRT)
+    slim(p)
+    return p
+
+
+def ol_leg_low():
+    p = Part(OL_GLOSS)
+    p.ball(0, 0, 0, 4.0, TIGHTS, sub=2)
+    lathe(p, [(0, -17.4), (2.7, -17.2), (2.7, -14), (4.1, -6), (3.9, 0)], 16, TIGHTS)
+    slim(p)
+    return p
+
+
+def ol_foot():
+    """かかとを引きずるオフィスサンダル"""
+    p = Part(OL_GLOSS)
+    p.slab(-5.4, 8.8, -3.7, 3.7, -3.6, -2.0, SANDAL, ch=0.5, bottom=True)
+    p.ball(-1.6, 0, -0.4, 2.7, TIGHTS, scale=(1.2, 0.9, 1), sub=2)
+    p.ball(4.0, 0, -1.1, 2.9, TIGHTS, scale=(1.55, 1.0, 0.62), sub=2)
+    tube(p, [(3.4, -3.6, -2.2), (3.2, -2.6, 0.4), (3.0, 0, 1.3), (3.2, 2.6, 0.4), (3.4, 3.6, -2.2)], [1.3] * 5, 7, STRAP)
+    since(p, 0, Matrix.Diagonal((0.92, 0.84, 1, 1)))
+    return p
+
+
+def ol_bag():
+    """昼に買ったコンビニ袋。原点は持ち手（手の中）"""
+    p = Part(OL_GLOSS)
+    for y in (-1.2, 1.2):
+        tube(p, [(-4.4, y, -7.5), (-2.6, y, -2.5), (0, y * 0.3, 0.2), (2.6, y, -2.5), (4.4, y, -7.5)], [1.1, 0.7, 0.55, 0.7, 1.1], 6, POLY)
+    wob = lambda q, j, i: Vector((q.x * (1 + 0.05 * math.sin(j * 2.3 + i)), q.y * 0.62, q.z + 0.4 * math.sin(j * 1.7)))
+    lathe(p, [(0, -18.6), (4.6, -18.2), (6.6, -15.6)], 16, POLY, wob=wob)
+    lathe(p, [(6.6, -15.6), (6.75, -12.6)], 16, SHOP, wob=wob)
+    lathe(p, [(6.75, -12.6), (6.4, -9.4), (5.2, -7.0), (0, -7.6)], 16, POLY, wob=wob)
+    mark = len(p.bm.verts)
+    lathe(p, [(1.7, -4), (1.7, 1.6), (0.8, 2.8), (0.8, 3.4)], 10, '#7CC8F0')   # お茶のペットボトル
+    lathe(p, [(1.0, 3.2), (1.0, 4.4), (0, 4.4)], 10, SHOP)
+    since(p, mark, Matrix.Translation((2.6, 0, -7.4)) @ Matrix.Rotation(0.3, 4, 'Y'))
+    return p
+
+
 def beam():
     """斬れる障害物の上に出す光の線。色はゲーム側"""
     p = Part()
@@ -1074,13 +1232,17 @@ def build():
         'HeroMouthA': hero_mouth(0), 'HeroMouthB': hero_mouth(1), 'HeroMouthC': hero_mouth(2),
         'HeroArmU': hero_arm_up(), 'HeroArmL': hero_arm_low(),
         'HeroLegU': hero_leg_up(), 'HeroLegL': hero_leg_low(), 'HeroFoot': hero_foot(), 'HeroBag': hero_bag(), 'Beam': beam(),
+        'OlTorso': ol_torso(), 'OlHead': ol_head(), 'OlTail': ol_tail(), 'OlLens': ol_lens(),
+        'OlMouthA': ol_mouth(0), 'OlMouthB': ol_mouth(1), 'OlMouthC': ol_mouth(2),
+        'OlArmU': ol_arm_up(), 'OlArmL': ol_arm_low(), 'OlLegU': ol_leg_up(), 'OlLegL': ol_leg_low(), 'OlFoot': ol_foot(), 'OlBag': ol_bag(),
     }
     report = []
     for i, (name, p) in enumerate(parts.items()):
         me = bpy.data.meshes.new(name)
-        smooth = name.startswith('Hero') or name in ('Board', 'Drink')
+        body_ = name.startswith(('Hero', 'Ol'))   # 主人公の部品。px 単位
+        smooth = body_ or name in ('Board', 'Drink')
         if smooth:
-            finish_smooth(p, 9.0 if name.startswith('Hero') else 0.12, name != 'HeroLens')   # 主人公は px、ほかはマスが単位
+            finish_smooth(p, 9.0 if body_ else 0.12, name not in ('HeroLens', 'OlLens'))   # 主人公は px、ほかはマスが単位
         bmesh.ops.triangulate(p.bm, faces=p.bm.faces)
         p.bm.to_mesh(me)
         if smooth:
@@ -1093,7 +1255,7 @@ def build():
         me.color_attributes.render_color_index = 0
         o = bpy.data.objects.new(name, me)
         o.location = (i % 6 * 1.6, -(i // 6) * 1.8, 0) if i < 24 else (i % 6 * 5 - 8, (i // 6 - 3) * 3, 0)   # 見やすく並べるだけ。ゲームは位置を無視する
-        if name.startswith('Hero'):
+        if body_:
             o.scale = (0.03, 0.03, 0.03)   # px 単位で大きいので、見る用に縮める（ゲームは無視する）
         sc.collection.objects.link(o)
         report.append(f'{name}:{len(me.polygons)}')

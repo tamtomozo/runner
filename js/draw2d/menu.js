@@ -26,7 +26,7 @@
       if (!G.touch && G.menu.sel === i) rr(COL.soul, x - 81, -71, 162, 142, 22);
       rr(body, x - 75, -65, 150, 130, 16);
       if (i && sure) { trash(x - 28, 2, COL.white); g.fillStyle = COL.white; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 74px ${FONT}`; g.fillText('?', x + 32, 4); continue; }
-      if (!i || has) figure(x - 36, 38, 'run', 0.9, 10, 1, i || G.ghostOn ? COL.soul : '#4E4668', false, 0.95, { ghost: true });
+      if (!i || has) figure(x - 36, 38, 'run', 0.9, 10, 1, i || G.ghostOn ? COL.soul : '#4E4668', false, 0.95, { ghost: true, who: G.best && G.best.who });
       if (i) trash(has ? x + 34 : x, 2, has ? COL.bone : '#534A6B'); else eye(x + 34, 0, G.ghostOn, COL.bone);
     }
     g.restore();

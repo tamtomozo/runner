@@ -11,7 +11,11 @@
   function hash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
   const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  // ステージごとの自己ベスト。rem: 残り時間、time: 完走タイム、rec と ghost: ゴースト、splits: 各駅を通ったときに使っていた時間
+  // 選んでいる主人公。0 = 疲れたサラリーマン、1 = やる気のないOL。速さなどの性能は同じで、記録も共通
+  const CAST = 2;
+  G.who = clamp(Math.floor(+load('run.who')) || 0, 0, CAST - 1);
+  function cast(n) { if (n === G.who || n < 0 || n >= CAST) return false; G.who = n; store('run.who', n); return true; }
+  // ステージごとの自己ベスト。rem: 残り時間、time: 完走タイム、rec と ghost: ゴースト、who: そのときの主人公、splits: 各駅を通ったときに使っていた時間
   // 残り時間で持つので、制限時間（limit）を変えたら、その差だけ直す
   G.bests = stages.map((q, n) => {
     const b = load(keyOf(n)); if (!b) return null;
@@ -27,7 +31,7 @@
   enter(G.stage);
   G.ghostOn = true;
   try { G.ghostOn = localStorage.getItem('run.ghost') !== '0'; } catch (e) {}
-  G.ghostRec = null;
+  G.ghostRec = null; G.ghostWho = 0;
   function ghostAt() {
     if (!G.ghostRec || !G.ghostOn || G.mode === 'ready' || G.mode === 'count') return null;
     const f = RUN.raceT() * 30, i = Math.floor(f), n = G.ghostRec.length - 1;
@@ -41,5 +45,5 @@
     return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), a[3], a[4], clamp((f - hit) / 30 / C.STUN, 0, 1)];
   }
 
-  Object.assign(RUN, { save, ghostAt, enter, unlock });
+  Object.assign(RUN, { CAST, cast, save, ghostAt, enter, unlock });
 })(window.RUN);

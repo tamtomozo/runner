@@ -14,7 +14,9 @@
 | キー、タッチ、ゲームパッド | `js/game/input.js` |
 | 出来事ごとの音と演出（火花、揺れなど） | `js/game/update.js` |
 | 主人公の姿勢（ふだんの疲れた走り、ドリンク中の全力疾走、待っている間のため息や居眠り） | `js/game/pose.js`。3D専用の姿勢と、メガネ・カバン・ネクタイの付け方は `js/draw3d/hero.js` |
-| 主人公の顔と服 | `tools/build_stage.py` の `hero_` で始まる関数。マップの小さな絵は `js/draw2d/figure.js` と `js/game/config.js` の色 |
+| 主人公の選択 | マップの札は `js/draw2d/map.js` の `castBox` `drawCast`、選ぶ操作は `js/game/input.js` の `change`、保存は `js/game/record.js` の `cast`。`G.who` が 0 ならサラリーマン、1 ならOL。性能と記録は共通 |
+| OLの動き（上を向いた顔、ぶらぶらする手足） | `js/game/pose.js` の `limpPose` |
+| 主人公の顔と服 | `tools/build_stage.py` の `hero_`（サラリーマン）と `ol_`（OL）で始まる関数。マップの小さな絵は `js/draw2d/figure.js` と `js/game/config.js` の色 |
 | 自己ベスト、ゴースト | `js/game/record.js` |
 | 駅ごと、区間ごとの自己ベストとの差 | 計算は `js/game/state.js` の `passStation` と `segmentGains`、表示は `js/draw2d/ui.js` |
 | 制限時間 | `js/sim.js` の `STAGES` の `limit`（ステージごとの秒数） |

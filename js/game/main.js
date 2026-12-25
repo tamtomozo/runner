@@ -58,7 +58,7 @@
     if (!G.paused) {
       G.clock += dt; acc += dt * C.PACE;
       while (acc >= C.DT) {
-        if (G.mode === 'ready' || G.mode === 'count') G.ghostRec = G.best && G.best.rec;
+        if (G.mode === 'ready' || G.mode === 'count') { G.ghostRec = G.best && G.best.rec; G.ghostWho = G.best && G.best.who || 0; }
         update(); acc -= C.DT;
       }
       SND.music(G.mode === 'run' ? Math.max(G.s.vx, 1) : 0);
@@ -72,7 +72,7 @@
   window.GAME = {
     get state() {
       return {
-        mode: G.mode, stage: G.stage, open: G.open, count: G.countNum, winT: G.winT, paused: G.paused, touch: G.touch, ghostOn: G.ghostOn, menu: G.menu, armed: !!armed(), hasGhost: !!(G.best && G.best.rec), ghostTime: G.best && G.best.ghost,
+        mode: G.mode, who: G.who, stage: G.stage, open: G.open, count: G.countNum, winT: G.winT, paused: G.paused, touch: G.touch, ghostOn: G.ghostOn, menu: G.menu, armed: !!armed(), hasGhost: !!(G.best && G.best.rec), ghostTime: G.best && G.best.ghost,
         x: G.s.x, y: G.s.y, z: G.s.z, vx: G.s.vx, t: G.s.t, rem: remTime(), power: G.s.power, powered: isPowered(),
         drinks: G.s.drinks.length, board: G.s.board, glide: G.s.glide, glideT: G.s.glideT, reap: G.s.reap, swing: G.s.swing,
         sliced: G.s.sliced.length, smashed: G.s.smashed.length, out: G.out, go: G.go, map: G.map, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),

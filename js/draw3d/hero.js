@@ -1,4 +1,4 @@
-// 主人公・ゴースト・ネクタイ・抜けた魂と体をつなぐ尾
+// 主人公・ゴースト・ネクタイと社員証・抜けた魂と体をつなぐ尾
 (function (S3) {
   'use strict';
   const T = window.THREE;
@@ -21,7 +21,7 @@
   const lerp = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => Array.isArray(a) ? a.map((v, i) => blend(v, b[i], t)) : lerp(a, b, t);
   const YAW = { run: 0.42, air: 0.5, glide: 0.85, skate: 1.15, win: 0.9, idle: 0.95, set: 0.4, brake: 0.3, lose: 1.1, stun: 0.45, fall: 0.6 };   // こちらへ向く角度
   const PLANT = /idle|set|win|lose|skate|brake/;   // 両足を地面につけておく姿勢
-  const poses = { Hero: { w: {} }, Ghost: { w: {} } };   // 前のコマの向きと、SPECIAL の混ざり具合
+  const poses = { Hero0: { w: {} }, Hero1: { w: {} }, Ghost0: { w: {} }, Ghost1: { w: {} } };   // 前のコマの向きと、SPECIAL の混ざり具合
 
   // 横から見た角度だけでは作れない、3D専用の姿勢。手足は [上の前後, 下の前後, 上の開き, 下の開き]
   const SPECIAL = {
@@ -36,12 +36,12 @@
     // 滑空: 腹ばいぎみに両腕を広げ、必死に羽ばたく
     glide: (b, t) => {
       const f = Math.sin(t * 24), arm = [0.25, 0.35, 1.5 + f * 0.5, 1.45 + f * 0.95], k = f * 0.35;
-      return { arms: [arm, arm], legs: [[-0.75 + k, -1.25 + k, 0.16, 0.1], [-0.75 - k, -1.25 - k, 0.16, 0.1]], lean: 0.8, head: -0.1 };
+      return { arms: [arm, arm], legs: [[-0.75 + k, -1.25 + k, 0.16, 0.1], [-0.75 - k, -1.25 - k, 0.16, 0.1]], lean: 0.8, nod: b.nod, head: -0.1 };
     },
     // 骨ボード: 横向きに立ち、ひざで拍子をとる。顔は進む向き
     skate: (b, t) => {
       const c = Math.max(0, b.skateC), w = Math.sin(t * 4.75) * 0.2, leg = [0.25 + c * 0.75, -0.2 - c * 0.7, 0.5, 0.34];
-      return { arms: [[0.2, 0.5, 1.35 + w, 1.75 + w * 1.5], [0.2, 0.5, 1.3 - w, 1.6 - w * 1.5]], legs: [leg, leg], lean: 0.12 + c * 0.3, head: 0.4 };
+      return { arms: [[0.2, 0.5, 1.35 + w, 1.75 + w * 1.5], [0.2, 0.5, 1.3 - w, 1.6 - w * 1.5]], legs: [leg, leg], lean: 0.12 + c * 0.3, nod: b.nod, head: 0.4 };
     },
     // 転倒: 角度は js/game/pose.js のままで、仰向けの間だけ大の字に開く
     stun: b => {
@@ -60,9 +60,10 @@
     rig.yaw = near(rig.yaw, YAW[pose] - q.tilt * 0.45, 14);
     rig.plant = near(rig.plant, PLANT.test(pose) ? 1 : 0, 24);
     const open = pose === 'run' ? 0.3 : 0.2;
-    let now = { arms: q.arms.map(a => [a[0], a[1], open, open * 0.6]), legs: q.legs.map(a => [a[0], a[1], 0.05, 0.03]), lean: q.lean, nod: q.nod, head: pose === 'idle' ? Math.sin(t * 0.9) * 0.15 : -0.3 };
+    const wide = q.open || [[open, open * 0.6], [open, open * 0.6], [0.05, 0.03], [0.05, 0.03]];
+    let now = { arms: q.arms.map((a, i) => [...a, ...wide[i]]), legs: q.legs.map((a, i) => [...a, ...wide[i + 2]]), lean: q.lean, nod: q.nod, head: pose === 'idle' ? Math.sin(t * 0.9) * 0.15 : -0.3 };
     for (const n in SPECIAL) {
-      const w = rig.w[n] = near(rig.w[n], pose === n ? 1 : 0, 22);
+      const w = rig.w[n] = near(rig.w[n], pose === n && !(b.who && n === 'win') ? 1 : 0, 22);   // OLのゴール後は、姿勢の計算のまま
       if (w < 0.004) continue;
       const s = SPECIAL[n](q, t);
       for (const k in now) now[k] = blend(now[k], s[k] || 0, w);
@@ -100,8 +101,13 @@
     const root = mul(Tr(b.x, b.y + deck, -b.z), Sc(HF * size / V.P.S, HF * size / V.P.VY, HDEEP * HF * size / V.P.D), Rz(-q.bank), Sc(q.scX, q.scY, q.scX), spin, Ry(-rig.yaw), Tr(0, hip, 0));
     body.begin();
     const add = (part, ...m) => body.put(part, mul(root, ...m)), on = (v, ...m) => [Tr(v.x, v.y, v.z), ...m];
-    const head = on(neck, Ry(rig.yaw), Rx(-FACE), Ry(-rig.yaw), Rz(-now.lean * 0.45 - now.nod), Ry(now.head));
+    const pitch = -now.lean * 0.45 - now.nod, roll = rig.roll = near(rig.roll, q.roll, 14);
+    const head = on(neck, Ry(rig.yaw), Rx(-FACE), Ry(-rig.yaw), Rx(roll), Rz(pitch), Ry(now.head));
     add('Torso', spine); add('Head', ...head);
+    if (body.has('Tail')) {   // 結んだ髪。頭の向きによらず下へ垂れ、走ると後ろへなびく
+      const blow = near(rig.blow, pose === 'run' ? 0.75 + 0.35 * Math.sin(ph * 2 - 1.5) : /air|glide|skate/.test(pose) ? 0.9 + 0.3 * Math.sin(t * 12) : 0.1 + 0.08 * Math.sin(t * 2), 16); rig.blow = blow;
+      add('Tail', ...head, Tr(-10, 9.6, 0), Rz(-pitch - blow), Rx(-roll));
+    }
     for (const a of arms) {
       add('ArmU', ...on(a.from, a.r1)); add('ArmL', ...on(a.mid, a.r2));
     }
@@ -110,37 +116,39 @@
       add('Bag', ...on(a.end(13), loose ? a.r2 : Rz(clamp(f * 0.3, -0.5, 0.7))));
     }
     for (const l of legs) { add('LegU', ...on(l.from, l.r1)); add('LegL', ...on(l.mid, l.r2)); add('Foot', ...on(l.ankle, l.foot)); }
-    if (kind === 'Ghost') return null;
+    if (kind.startsWith('Ghost')) return null;
 
     // メガネ: ふだんは鼻までずり落ち、傾いている。力が出ている間だけ上がって光り、疲れた目を隠す
     const lit = b.power || b.swing > 0 || b.reap > 0, slip = rig.slip = near(rig.slip, lit ? 0 : 1, 18), specs = [...head, Tr(0.5 * slip, -3 * slip, 0), Rx(0.13 * slip)];
-    add('Glasses', ...specs);
-    if (lit) { heroLens.value.copy(b.power ? GOLD : b.swing > 0 ? BLOOD : SOUL); add('Lens', ...specs); }
+    if (body.has('Glasses')) add('Glasses', ...specs);   // OLはメガネの代わりに、目が光る
+    if (lit) { heroLens.value.copy(b.power ? GOLD : b.swing > 0 ? BLOOD : SOUL); add('Lens', ...(body.has('Glasses') ? specs : head)); }
     add(pose === 'win' && q.cheer > 0.5 || pose === 'skate' ? 'MouthC' : /glide|air|stun|fall|win/.test(pose) || b.shout || b.power ? 'MouthB' : 'MouthA', ...head);
     // 画面上の位置 (px)
     const screen = v => { v.applyMatrix4(root); return [(v.x - o.cam) * V.P.S - v.z * V.P.SH, V.fy + o.oy + v.z * V.P.D - v.y * V.P.VY, v.z]; };
     return { tie: screen(V3(7.5, 19.5, 2.5).applyMatrix4(spine)) };
   }
 
-  // ネクタイ。js/draw2d/hero.js の tie() が決めた画面上の折れ線を、ねじれた布の帯にする
-  const TIE = [1.5, 1.6, 1.9, 2.2, 2.6, 3.0, 3.4, 3.7, 0.2], TN = TIE.length;   // 結び目から先までの、幅の半分 (px)。先はとがる
-  let tieMesh = null;
-  function makeTie() {
-    const geo = new T.BufferGeometry(), c = new Float32Array(TN * 8).fill(0.25), idx = [], red = C3('#D8334A'), dark = C3('#A81F3A');
-    for (let i = 0; i < TN * 2; i++) (i % 2 ? dark : red).toArray(c, i * 4);
+  // ネクタイ（OLは、ひもの先に社員証）。js/draw2d/hero.js の tie() が決めた画面上の折れ線を、ねじれた布の帯にする
+  // w: 結び目から先までの、幅の半分 (px)。c: 左右の色。tip: 先のほうの点の数と、その色
+  const TIES = [{ w: [1.5, 1.6, 1.9, 2.2, 2.6, 3.0, 3.4, 3.7, 0.2], c: ['#D8334A', '#A81F3A'] }, { w: [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 3.3, 3.3, 3.3], c: ['#35B4E6', '#2492C2'], tip: [3, '#F7F9FF'] }], TN = 9;
+  const tieMeshes = [];
+  const makeTie = () => TIES.forEach(({ w, c: [a, b], tip }) => {
+    const geo = new T.BufferGeometry(), c = new Float32Array(TN * 8).fill(0.25), idx = [], tone = i => C3(tip && i >> 1 >= TN - tip[0] ? tip[1] : i % 2 ? b : a);
+    for (let i = 0; i < TN * 2; i++) tone(i).toArray(c, i * 4);
     for (let a = 0; a < TN * 2 - 2; a += 2) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     for (const n of ['position', 'normal']) geo.setAttribute(n, new T.BufferAttribute(new Float32Array(TN * 6), 3).setUsage(T.DynamicDrawUsage));
     geo.setAttribute('color', new T.BufferAttribute(c, 4)); geo.setIndex(idx);
     heroScale.value.set(1 / V.P.S, 1 / V.P.VY, HDEEP / V.P.D);   // 体をつぶす比率。陰影はつぶす前の形で計算する
-    tieMesh = new T.Mesh(geo, tieMat()); tieMesh.matrixAutoUpdate = false; tieMesh.frustumCulled = false; tieMesh.castShadow = true; V.scene.add(tieMesh);
-  }
-  function layTie(o, pts, z, t) {
-    const { position: p, normal: nor } = tieMesh.geometry.attributes;
+    const mesh = new T.Mesh(geo, tieMat()); mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.castShadow = true; V.scene.add(mesh);
+    tieMeshes.push({ mesh, w });
+  });
+  function layTie(who, o, pts, z, t) {
+    const { mesh, w: half } = tieMeshes[who], { position: p, normal: nor } = mesh.geometry.attributes; mesh.visible = true;
     for (let i = 0; i < TN; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(TN - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, tw = 0.6 * Math.sin(t * 7 - i * 0.8), c = Math.cos(tw), s = Math.sin(tw);
       for (const w of [-1, 1]) {
-        const h = w * TIE[i] * HF * c, px = pts[i][0] + nx * h, py = pts[i][1] + ny * h, d = -w * s * 0.05, j = i * 2 + (w > 0 ? 1 : 0);   // d: 奥へずらす量
+        const h = w * half[i] * HF * c, px = pts[i][0] + nx * h, py = pts[i][1] + ny * h, d = -w * s * 0.05, j = i * 2 + (w > 0 ? 1 : 0);   // d: 奥へずらす量
         const wz = z - d, x = (px + wz * V.P.SH) / V.P.S + o.cam, y = (V.fy + o.oy + wz * V.P.D - py) / V.P.VY;
         p.setXYZ(j, x, y, wz); nor.setXYZ(j, -nx * s, ny * s, c);
       }
@@ -184,23 +192,25 @@
       if (cell(c, h.row) === 'H' && !broken.has(c * 4 + h.row)) put('Beam', at(c + 0.5, h.row + 0.5, 0.93, 1), h.power ? GOLD : SOUL);
     const lit = h.power || h.reap > 0 || h.swing > 0;
     heroRim.value.copy(lit ? power : PAD).multiplyScalar(lit ? 0.75 + 0.25 * Math.sin(t * 22) : 0.12);
-    S3.hero = null; tieMesh.visible = false;
+    S3.hero = null; for (const q of tieMeshes) q.mesh.visible = false;
+    const mine = 'Hero' + h.who, its = o.ghost && 'Ghost' + o.ghost.who;
+    for (const k in poses) if (k !== its && !(k === mine && h.look)) { poses[k].on = false; rigs[k].show(false); }   // 出ていない体を隠す
     if (h.board) put('Board', boardAt(h.x, h.y, h.z, h.tilt));
     if (h.look) {
       if (h.shade) flat('Shade', h.x, h.z, 0.035, (h.board ? 1.25 : 0.86) * h.shade, (h.board ? 0.5 : 0.42) * h.shade, col.setRGB(0.85, 0, 0));
       if (h.ring) pulse(h.x, h.z, 0.045, h.ring * 0.96, h.glide ? SOUL : GOLD, 1);
-      S3.hero = layBody('Hero', o, h, t, o.dt);
-      const n = S3.hero.tie; tieMesh.visible = true;
-      layTie(o, h.tie(n), n[2] + 0.1, t);
+      S3.hero = layBody(mine, o, h, t, o.dt);
+      const n = S3.hero.tie;
+      layTie(h.who, o, h.tie(n), n[2] + 0.1, t);
       if (lit) disc('Halo', h.x, h.y + 0.95, h.z, 74, 84, tint(power, 0.5), 0.6);
-    } else { poses.Hero.on = false; rigs.Hero.show(false); }
+    }
     const g = o.ghost; soulOn.value = o.cord ? 1 : 0; layCord(o.cord, t);
     if (g) {
       ghostC.value.lerpColors(GHOST_A, GHOST_B, o.vivid);
       if (g.shade) flat('Shade', g.x, g.z, 0.033, 0.8 * g.shade, 0.4 * g.shade, col.setRGB(0.4, 0, 0));
       if (g.board) put('GhostBoard', boardAt(g.x, g.y, g.z, 0));
-      layBody('Ghost', o, g, t, o.dt);
-    } else { poses.Ghost.on = false; rigs.Ghost.show(false); }
+      layBody(its, o, g, t, o.dt);
+    }
   }
   const GHOST_A = C3('#66D6DE'), GHOST_B = C3('#B0F7FF');
 

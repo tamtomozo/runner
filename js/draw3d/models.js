@@ -23,10 +23,12 @@
   }
 
   // ---- 主人公とゴーストの体。部品を1つのメッシュにまとめ、1回で描く ----
-  const PAIRS = ['ArmU', 'ArmL', 'LegU', 'LegL', 'Foot'], bodyGeo = {};   // 左右で2つずつ使う部品
-  const HERO = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'MouthA', 'MouthB', 'MouthC', 'Glasses', 'Lens', 'Bag'], GHOST = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'Bag'];
-  function mergeBody(parts) {
-    const geo = new T.BufferGeometry(), src = parts.map(p => bodyGeo[p]), total = src.reduce((n, g) => n + g.attributes.position.count, 0), index = [];
+  const PAIRS = ['ArmU', 'ArmL', 'LegU', 'LegL', 'Foot'];   // 左右で2つずつ使う部品
+  // 主人公は2人。部品の名前の頭（build_stage.py）と、その人だけが持つ部品。描く入れ物は Hero0 Hero1（本人）と Ghost0 Ghost1（ゴーストと、抜けた魂）
+  const BODIES = [{ prefix: 'Hero', own: [], face: ['Glasses'] }, { prefix: 'Ol', own: ['Tail'], face: [] }], bodyGeo = BODIES.map(() => ({}));
+  const BASE = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'Bag'], FACE = ['MouthA', 'MouthB', 'MouthC', 'Lens'];
+  function mergeBody(parts, from) {
+    const geo = new T.BufferGeometry(), src = parts.map(p => from[p]), total = src.reduce((n, g) => n + g.attributes.position.count, 0), index = [];
     const out = { position: new Float32Array(total * 3), normal: new Float32Array(total * 3), color: new Float32Array(total * 4), bone: new Float32Array(total) };
     let at = 0;
     src.forEach((g, bone) => {
@@ -43,32 +45,36 @@
     geo.setIndex(index);
     return geo;
   }
-  function addRig(name, parts, mats) {
-    const geo = mergeBody(parts), bones = { value: new Float32Array(BONES * 16) }, slots = {}, used = {};
+  function addRig(name, parts, from, mats) {
+    const geo = mergeBody(parts, from), bones = { value: new Float32Array(BONES * 16) }, slots = {}, used = {};
     parts.forEach((p, i) => (slots[p] = slots[p] || []).push(i));
     const list = mats(bones).map(([mat, order]) => join(new T.Mesh(geo, mat), order));
     rigs[name] = {
       list,
       // begin → put(部品, 行列) → 置かなかった部品は大きさ0で消える。show(false) で全体を隠す
       begin() { bones.value.fill(0); for (const p in slots) used[p] = 0; this.show(true); },
+      has: part => part in slots,
       put(part, m) { m.toArray(bones.value, slots[part][used[part]++] * 16); },
       show(on) { for (const m of list) m.visible = on; },
     };
     return rigs[name];
   }
   function addBodies() {
-    let shadow;
-    addRig('Hero', HERO, b => { shadow = heroShadowMat(b); return [[heroMat(b)]]; });
-    const [body] = rigs.Hero.list; body.castShadow = true; body.customDepthMaterial = shadow;
-    addRig('Ghost', GHOST, b => [[ghostMat(true, b), 5], [ghostMat(false, b), 6]]);
+    BODIES.forEach(({ own, face }, i) => {
+      let shadow;
+      addRig('Hero' + i, [...BASE, ...own, ...FACE, ...face], bodyGeo[i], b => { shadow = heroShadowMat(b); return [[heroMat(b)]]; });
+      const [body] = rigs['Hero' + i].list; body.castShadow = true; body.customDepthMaterial = shadow;
+      addRig('Ghost' + i, [...BASE, ...own], bodyGeo[i], b => [[ghostMat(true, b), 5], [ghostMat(false, b), 6]]);
+    });
   }
 
   function addKit(node) {
     const name = node.name;
     if (name.startsWith('Reaper')) return;   // 前の版の死神。models/ には残っているが使わない
+    const who = BODIES.findIndex(c => name.startsWith(c.prefix));
     node.traverse(o => {
       if (!o.isMesh) return;
-      if (name.startsWith('Hero')) { bodyGeo[name.slice(4)] = o.geometry; return; }
+      if (who >= 0) { bodyGeo[who][name.slice(BODIES[who].prefix.length)] = o.geometry; return; }
       const kind = o.material.name.replace('runner_', ''), m = addMesh(name, o.geometry, matFor(name, kind), name === 'Ring' ? 3 : 0);
       m.castShadow = CAST.test(name);
       m.receiveShadow = kind === 'stone' && !NOSHADE.test(name) && !layerOf[name];

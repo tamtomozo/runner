@@ -1,4 +1,4 @@
-// マップとメニューに出す、小さな主人公（疲れたサラリーマン）の絵（走る・立つ）。コースを走る主人公は js/draw3d/hero.js
+// マップとメニューに出す、小さな主人公の絵（走る・立つ）。opts.who: 0 = 疲れたサラリーマン、1 = やる気のないOL。コースを走る主人公は js/draw3d/hero.js
 (function (RUN) {
   'use strict';
   const { COL, g, disc, line, rr, poly, bodyPose } = RUN;
@@ -11,12 +11,65 @@
       const kx = x + Math.sin(a) * l1, ky = y + Math.cos(a) * l1;
       return [[x, y], [kx, ky], [kx + Math.sin(b) * l2, ky + Math.cos(b) * l2]];
     };
+    function drawOl() {
+      const arm = (p, front) => {   // 肩はブラウス、ずり落ちたカーディガンのそでが指先まで
+        if (outline) line(COL.ink, 8.8, p);
+        line(of(COL.white), 5.6, [p[0], part(p[0], p[1], 0.4)]); line(of(front ? COL.cardi : COL.cardiShade), 6.4, [part(p[0], p[1], 0.42), p[1], part(p[1], p[2], 0.94)]);
+        if (!ghost) disc(COL.skin, p[2][0], p[2][1] + 0.6, 2.3);
+      };
+      const leg = p => {   // 細い脚と、オフィスサンダル
+        const [x, y] = p[2];
+        if (outline) { line(COL.ink, 8, p); line(COL.ink, 7.6, [[x - 2, y + 1], [x + 6, y + 1.4]]); }
+        line(of(COL.tights), 4.8, p); line(of(COL.white), 3.4, [[x - 2.4, y + 2.2], [x + 6.2, y + 2.4]]); if (!ghost) line(COL.sandal, 3, [[x + 1.6, y - 0.6], [x + 4, y + 1]]);
+      };
+      const nx = Math.cos(lean), ny = Math.sin(lean), at = (t, o) => { const [x, y] = part([sx, sy], [hx, hy], t); return [x + nx * o, y + ny * o]; };
+      // 奥の手に提げたコンビニ袋
+      const [bx, by] = armBack[2];
+      g.save(); g.translate(bx, by); g.rotate(-arms[1][1] * 0.3);
+      if (outline) { line(COL.ink, 4, [[-3, 7], [0, 0], [3, 7]]); disc(COL.ink, 0, 13, 9); }
+      line(of(COL.white), 1.6, [[-3, 7], [0, 0], [3, 7]]); disc(of(COL.white), 0, 13, 7.2); if (!ghost) line(COL.shop, 3, [[-5.6, 14.5], [5.6, 14.5]]);
+      g.restore();
+      arm(armBack, false); leg(legBack);
+      if (outline) line(COL.ink, 15, [[hx, hy], [sx, sy + 1]]);
+      line(of(COL.white), 10.4, [part([sx, sy], [hx, hy], 0.7), [sx, sy + 1]]);
+      leg(legFront);
+      // 前後の太ももに合わせて広がるスカート
+      const k = [legFront, legBack].map(p => part(p[0], p[1], 0.85)).sort((a, b) => a[0] - b[0]), hem = Math.max(k[0][1], k[1][1]) + 1;
+      const skirt = [...at(0.72, -5.4), ...at(0.72, 5.6), k[1][0] + 5, hem - 0.5, k[0][0] - 5, hem];
+      if (outline) { g.strokeStyle = COL.ink; g.lineWidth = 3.6; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < 8; i += 2) g.lineTo(skirt[i], skirt[i + 1]); g.closePath(); g.stroke(); }
+      poly(of(COL.skirt), ...skirt);
+      poly(of(COL.cardi), ...at(0.28, -6.6), ...at(0.3, 0.5), ...at(1.02, 1.5), ...at(1.06, -7));   // カーディガンの後ろ身ごろ
+      if (!ghost) {   // 社員証
+        const [cx, cy] = at(0.55, 5); line(COL.cord, 1.5, [at(-0.02, 1), [cx, cy]]); line(COL.cord, 1.5, [at(-0.02, 4), [cx, cy]]); rr(COL.white, cx - 2.6, cy, 5.2, 6.6, 1); rr(COL.cord, cx - 1.4, cy + 1.4, 2.8, 2.4, 0.5);
+      }
+      arm(armFront, true);
+      // ---- 頭: 斜め上を向き、口は開いたまま。結んだ髪は下へ垂れる ----
+      const a = lean * 0.4 + nod * 1.05;
+      g.translate(sx + 2 - Math.sin(-a) * 2, sy - 13.5); g.rotate(a); g.scale(0.95, 0.95);
+      g.save(); g.translate(-9.5, 2); g.rotate(-a + (pose === 'run' ? 0.7 + 0.3 * Math.sin(ph * 2) : 0.12));
+      const tail = [0, -2, -5, 4, -5, 11, -1, 18, 3, 10, 3.4, 2];
+      if (outline) { g.strokeStyle = COL.ink; g.lineWidth = 3.6; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < tail.length; i += 2) g.lineTo(tail[i], tail[i + 1]); g.closePath(); g.stroke(); }
+      poly(of(COL.olHair), ...tail); g.restore();
+      if (outline) disc(COL.ink, 0.6, -0.6, 12.2);
+      disc(of(COL.olHair), 0, -1, 10.6);
+      if (!ghost) {
+        disc(COL.skin, 2.6, 1.2, 8.4); disc(COL.skin, 11, 1.4, 1.4);
+        poly(COL.olHair, -4, -8, 5, -9.6, 10, -5.5, 5.5, -5.6, 2, -2.5, 1.6, 4, -0.6, 10.5, -4.4, 8);
+        disc(COL.sandal, -9.6, 1.6, 2.4);
+        disc(COL.white, 6.9, 0, 2.6); disc(COL.ink, 7.9, -0.4, 1.2); g.fillStyle = COL.skin; g.beginPath(); g.arc(6.9, -0.2, 2.9, Math.PI, 0); g.fill(); line(COL.ink, 1.5, [[4, 0.2], [9.6, -0.4]]);
+        g.fillStyle = COL.ink; g.beginPath(); g.ellipse(7.4, 6.2, 2.3, 2.7, 0.2, 0, 7); g.fill(); g.fillStyle = COL.blood; g.beginPath(); g.ellipse(7.2, 7.4, 1.5, 1.2, 0.2, 0, 7); g.fill();
+      }
+      poly(of(COL.olHair), -6, -9, -3, -14.5, 0, -10.5, 4, -13, 4, -8.5);
+    }
+
     const part = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
     g.save(); g.translate(px, py - jumpOff * size + visY * size); g.rotate(bank); g.scale(size * scX, size * scY);
     const hx = -2, hy = -hipY, sx = hx + Math.sin(lean) * 25, sy = hy - Math.cos(lean) * 25;
     const drop = lean * 0.55 + nod, head = [sx + Math.sin(drop) * 15 + 2, sy - Math.cos(drop) * 14 + 1];   // 猫背で、頭が前に落ちる
     const [armFront, armBack] = arms.map(a => limb(sx, sy + 3, a[0], a[1], 13, 12)), [legFront, legBack] = legs.map(a => limb(hx, hy, a[0], a[1], 16, 17));
+
+    if (opts.who) { drawOl(); g.restore(); return; }
 
     const drawArm = (p, c) => {   // 上着のそで、シャツの袖口、手
       if (outline) line(COL.ink, 9.4, p);

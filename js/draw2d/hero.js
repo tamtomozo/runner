@@ -9,7 +9,7 @@
   function soulLook() {
     const o = G.out; if (!o || o.t >= RISE_T) return null;
     const t = o.t, y = 0.25 + 0.75 * t + 0.32 * t * t, size = clamp(t / 0.35, 0.3, 1) * clamp((RISE_T - t) / 0.9, 0, 1);
-    return { x: o.x + (calm.matches ? 0 : Math.sin(t * 2.4) * 0.28 * Math.min(1, t)), y, z: o.z, up: false, pose: 'lose', ph: 0, size, opts: { ghost: true } };
+    return { x: o.x + (calm.matches ? 0 : Math.sin(t * 2.4) * 0.28 * Math.min(1, t)), y, z: o.z, up: false, pose: 'lose', ph: 0, size, opts: { ghost: true, who: G.who } };
   }
   function ghostLook() {
     if (G.mode === 'fail') return soulLook();
@@ -22,7 +22,7 @@
     const sw = !!(flags & 4);
     const rp = !!(flags & 8);
     const pose = up && st < 2 ? 'skate' : gl ? 'glide' : ['run', 'air', 'stun', 'fall', G.result && G.result.time < G.result.ghost ? 'lose' : 'win'][st];
-    return { x, y, z, up, pose, ph: st === 2 ? p[5] : x * 1.55, opts: { ghost: true, swing: sw ? 0.14 : 0, reap: rp ? 1 : 0, glideT: gl ? 0.3 : 0 } };
+    return { x, y, z, up, pose, ph: st === 2 ? p[5] : x * 1.55, opts: { ghost: true, who: G.ghostWho, swing: sw ? 0.14 : 0, reap: rp ? 1 : 0, glideT: gl ? 0.3 : 0 } };
   }
   const deckTilt = () => G.s.ground ? 0 : clamp(-G.s.vy * 0.03, -0.35, 0.25);
   function heroLook() {   // いまの姿勢の名前と位相。復活直後の点滅で見えないときは null
@@ -38,7 +38,7 @@
     if (G.s.board && (pose === 'run' || pose === 'air' || pose === 'glide')) pose = 'skate';
     return { pose, ph };
   }
-  const heroOpts = dt => ({ reap: G.s.reap, swing: G.s.swing, glideT: G.s.glideT, winT: G.winT, power: isPowered(), heroAnim: true, rdt: dt / C.PACE });
+  const heroOpts = dt => ({ reap: G.s.reap, swing: G.s.swing, glideT: G.s.glideT, winT: G.winT, who: G.who, power: isPowered(), heroAnim: true, rdt: dt / C.PACE });
   // 着地加速タイミングの輪の大きさ（出さないときは 0）
   const hopRing = () => G.mode === 'run' && !G.s.board && !G.s.ground && !G.s.fall && G.s.vy < 0 && G.s.y > 0 && !isPit(G.s.x, G.s.z) ? 1 + G.s.y * 0.9 : 0;
 

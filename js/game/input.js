@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C } = SIM;
-  const G = RUN.G, V = RUN.V, { BTN, clamp, REACH, DEAD, cv, reset, openMap, pick, depart } = RUN;
+  const G = RUN.G, V = RUN.V, { BTN, clamp, REACH, DEAD, cv, reset, openMap, pick, depart, cast, CAST } = RUN;
 
   // ---- 入力 ----
   const held = new Set();
@@ -45,6 +45,8 @@
     if (G.mode === 'map') {   // 島を押すと歩いていき、いる島をもう一度押すと出発する
       const n = SIM.stages.findIndex((q, n) => on(RUN.islandBox(n)));
       if (G.map.show !== null) return RUN.endShow();
+      const who = [...Array(CAST).keys()].find(n => on(RUN.castBox(n)));
+      if (who !== undefined) return change(who);
       return n < 0 ? undefined : n === G.stage ? down('j') : choose(n);
     }
     if ((G.mode === 'goal' || G.mode === 'fail') && settled()) {
@@ -76,6 +78,7 @@
   }
   const settled = () => G.endT / C.PACE > (G.touch ? 1 : 0.5);   // 走りの勢いで押したものを、結果の画面で受け取らない
   const choose = n => SND.play(pick(n) ? 'jump' : 'ditch');
+  const change = n => { if (cast(n)) SND.play('board'); };   // 主人公を替える
   function down(k) {
     if (k === 'X' && !G.menu) { if (G.mode === 'ready' || (G.mode === 'goal' || G.mode === 'fail') && settled()) openMap(); return; }
     if (k === 'O' || k === 'X') { if (G.menu) G.menu = null; else if (G.mode === 'ready') G.menu = { sel: 0, armed: 0 }; return; }
@@ -89,7 +92,8 @@
     if (G.mode === 'map') {
       if (G.map.show !== null) RUN.endShow();   // 開く場面は、何か押せば飛ばせる
       else if (k === 'j') { SND.play('go'); depart(); }
-      else if (k === 'r' || k === 'u') choose(G.stage + 1); else if (k === 'l' || k === 'd') choose(G.stage - 1);
+      else if (k === 'r') choose(G.stage + 1); else if (k === 'l') choose(G.stage - 1);
+      else if (k === 'u' || k === 'd') change((G.who + 1) % CAST);
       else if (SIM.stages[k - 1] && k - 1 !== G.stage) choose(k - 1);
       return;
     }

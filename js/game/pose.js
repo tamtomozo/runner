@@ -43,6 +43,48 @@
     return h;
   }
 
+  // ---- もう1人の主人公：やる気のないOL（opts.who = 1）。顔は斜め上を向き、手足は力が抜けて、付け根より遅れてぶらぶら揺れる ----
+  // 決めた姿勢だけを返す（ほかはサラリーマンと共通）。open: 手足の開き [上, 下] を [前腕, 後腕, 前脚, 後脚] の順に。roll: 頭の横の傾き
+  function limpPose(pose, ph, u, vy, opts) {
+    const t = G.clock, sin = Math.sin, up = { nod: -0.5, roll: 0.1 };
+    const hang = (a, b, k) => [[a + k, a * 0.7 + k * 1.5], [b - k, b * 0.7 - k * 1.5]];   // ただ垂れた両腕
+    if (pose === 'run') {
+      if (opts.power) return { nod: -0.15 };   // ドリンクの間は、同じ全力疾走
+      const amp = 0.45 + 0.5 * Math.min(u, 1.1);
+      const arm = q => { const a = -sin(q) * amp; return [a + 0.05, a - sin(q - 1.3) * amp * 1.25 + 0.1]; };
+      const leg = q => { const a = sin(q) * amp * 0.75 + 0.2; return [a, a - 0.25 - Math.max(0, Math.cos(q - 0.7)) * 1.55 * Math.min(1, u + 0.2) + 0.3 * sin(q - 1.4)]; };
+      const o = q => [0.42 + 0.32 * sin(q), 0.35 + 0.6 * sin(q - 1.1)], l = q => [0.1 + 0.08 * sin(q), 0.02 - 0.3 * Math.max(0, Math.cos(q - 0.7))];
+      return {
+        arms: [arm(ph), arm(ph + Math.PI)], legs: [leg(ph), leg(ph + Math.PI)], open: [o(ph * 2), o(ph * 2 + 2), l(ph), l(ph + Math.PI)],
+        lean: -0.1 + 0.05 * sin(ph * 2), hipY: 28.5 + Math.abs(Math.cos(ph)) * 3, sway: 0.09 * sin(ph), nod: -0.5 + 0.1 * sin(ph * 2 - 1), roll: 0.24 * sin(ph - 0.8),
+      };
+    }
+    if (pose === 'air') {   // 投げ出された人形のように、手足が浮く
+      const d = clamp((-vy + 3) / 6, 0, 1), f = sin(t * 13) * 0.22;
+      return { arms: [[lerp(0.5, 2.1, d) + f, lerp(-0.2, 2.8, d) + f * 2], [lerp(-0.5, -1.7, d) - f, lerp(-1.2, -2.6, d) - f * 2]], legs: [[0.55 + f, 0.1 - f], [-0.3 - f, -0.95 + f]], open: [[0.6, 0.8], [0.6, 0.8], [0.15, 0.2], [0.15, 0.2]], lean: -0.05, nod: -0.45, roll: 0.15 };
+    }
+    if (pose === 'set') { const k = sin(t * 3) * 0.12; return { ...up, legs: [[0.16, -0.02], [-0.12, -0.26]], arms: hang(0.12, 0.05, k), lean: -0.04, hipY: 30, sway: k * 0.3, nod: G.countNum === 1 ? -0.3 : -0.55 }; }
+    if (pose === 'idle') {
+      const c = t % 10;
+      if (c < 4.2) {   // 体をひねって、両腕をぶらぶらさせる
+        const k = sin(c / 4.2 * Math.PI * 6), lag = sin(c / 4.2 * Math.PI * 6 - 0.9);
+        return { ...up, legs: [[0.12, 0], [-0.1, -0.2]], arms: [[0.55 * k, 0.5 * k + 0.6 * lag], [-0.55 * k, -0.5 * k - 0.6 * lag]], open: [[0.3, 0.45], [0.3, 0.45], [0.05, 0.03], [0.05, 0.03]], lean: -0.06, hipY: 30, sway: 0.04 * k, roll: 0.2 * lag };
+      }
+      if (c < 7) {   // だんだんのけぞって、空をぼんやり見る
+        const k = ease(c, 4.2, 5.6) * (1 - ease(c, 6.5, 7));
+        return { nod: -0.5 - 0.15 * k, roll: 0.1 + 0.25 * k, legs: [[0.2 + 0.1 * k, -0.05], [0, -0.3 * k - 0.1]], arms: hang(0.02, -0.05, sin(t * 2) * 0.06), lean: -0.06 - 0.24 * k, hipY: 30, sway: 0.03 * sin(t * 1.5) };
+      }
+      const k = ease(c, 7.1, 7.9) * (1 - ease(c, 9.2, 9.7)), f = sin(t * 22) * 0.03 * k;   // 大きなのび
+      return { ...up, legs: [[0.12, 0], [-0.1, -0.2]], arms: [[lerp(0.05, 2.75, k) + f, lerp(0.1, 3.1, k)], [lerp(-0.05, 2.6, k) - f, lerp(0, 3.0, k)]], open: [[lerp(0.2, -0.35, k), lerp(0.12, 0.1, k)], [lerp(0.2, -0.35, k), lerp(0.12, 0.1, k)], [0.05, 0.03], [0.05, 0.03]], lean: -0.05 - 0.12 * k, hipY: 30, nod: -0.5 - 0.1 * k };
+    }
+    if (pose === 'win') {   // 上を向いたまま、ときどき片手をひらひらさせる
+      const c = Math.max(0, opts.winT || 0) % 4.2, k = opts.ghost ? 0 : ease(c, 0.8, 1.2) - ease(c, 3.2, 3.8), w = sin(t * 9) * 0.45 * k;
+      return { ...up, cheer: k, legs: [[0.14, 0], [-0.1, -0.2]], arms: [[lerp(0.05, 2.5, k), lerp(0.1, 2.9, k) + w], [0, 0.08]], open: [[lerp(0.25, -0.65, k), lerp(0.2, -0.3, k)], [0.2, 0.12], [0.06, 0.04], [0.06, 0.04]], lean: -0.08, hipY: 30, roll: 0.18 };
+    }
+    if (pose === 'lose') return { ...up, legs: [[0.15, -0.25], [-0.05, -0.35]], arms: hang(0.1, 0, sin(t * 2.2) * 0.15), lean: -0.05, hipY: 29 };
+    return { nod: pose === 'stun' || pose === 'fall' ? 0 : -0.4 };
+  }
+
   // ---- 主人公：疲れたサラリーマン。ふだんは猫背でよろよろ走り、ドリンクの間（opts.power）だけ背筋が伸びる ----
   // pose: run air glide skate stun fall idle set win lose。ph は走りの位相（stun のときは転倒の進み具合 0〜1）
   // 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。js/draw2d/figure.js と js/draw3d/hero.js が同じものを使う
@@ -170,6 +212,9 @@
       lean = 0.2;
     }
 
+    let open = null, roll = 0;
+    if (opts.who) ({ lean, hipY, legs, arms, cheer, nod, sway, open, roll } = { lean, hipY, legs, arms, cheer, nod, sway, open, roll, ...limpPose(pose, ph, u, vy, opts) });
+
     // ---- 主人公専用：ポーズ間の滑らかな切り替わり補間＋短い予備動作＆伸縮 ----
     let scX = 1, scY = 1, visY = 0, bank = 0;
     if (opts.heroAnim && G.anim) {
@@ -292,7 +337,7 @@
       hipY = tumbleHip(lean, legs, arms, spin) + hop;
       if (opts.heroAnim && G.anim) G.anim.hipY = hipY;   // 走り出しは、起き上がった高さから続ける
     }
-    return { lean, hipY, legs, arms, jumpOff, cheer, nod, skateC, spin, hop, splay, scX, scY, visY, bank, tilt: opts.heroAnim && G.anim ? G.anim.zTilt : 0 };
+    return { lean, hipY, legs, arms, jumpOff, cheer, nod, open, roll, skateC, spin, hop, splay, scX, scY, visY, bank, tilt: opts.heroAnim && G.anim ? G.anim.zTilt : 0 };
   }
 
   Object.assign(RUN, { bodyPose, SLAM });

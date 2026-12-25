@@ -89,6 +89,7 @@
         time: isBest ? G.s.finish : G.best.time,
         splits: isBest ? G.splits : G.best.splits,
         rec: leadG ? G.rec : G.best.rec,
+        who: leadG ? G.who : G.best.who,
         ghost: leadG ? G.s.finish : ghost,
         ghostRem: leadG ? G.s.finishRem : G.best.ghostRem,
       };
