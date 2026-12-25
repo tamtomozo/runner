@@ -1,10 +1,10 @@
-// 主人公・ゴースト・首のタオル・抜けた魂と体をつなぐ尾
+// 主人公・ゴースト・ネクタイ・抜けた魂と体をつなぐ尾
 (function (S3) {
   'use strict';
   const T = window.THREE;
   const { cell } = SIM;
   const V = S3.V, {
-    rigs, SOUL, BLOOD, LENS, heroLens, heroScale, put, C3, heroRim, ghostC, PAD, GOLD, col, at, disc, tint, pulse, flat, towelMat, soulMat, soulOn, broken,
+    rigs, SOUL, BLOOD, heroLens, heroScale, put, C3, heroRim, ghostC, PAD, GOLD, col, at, disc, tint, pulse, flat, tieMat, soulMat, soulOn, broken,
     boardAt,
   } = S3;
 
@@ -16,18 +16,22 @@
   const Tr = (x, y, z) => fresh().makeTranslation(x, y, z), Sc = (x, y, z) => fresh().makeScale(x, y, z);
   const Rx = a => fresh().makeRotationX(a), Ry = a => fresh().makeRotationY(a), Rz = a => fresh().makeRotationZ(a);
   const mul = (...m) => m.reduce((a, b) => a.multiply(b), fresh().identity());
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const V3 = (x, y, z) => new T.Vector3(x, y, z);
   const lerp = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => Array.isArray(a) ? a.map((v, i) => blend(v, b[i], t)) : lerp(a, b, t);
-  const YAW = { run: 0.42, air: 0.5, glide: 0.85, skate: 1.15, win: 1.42, idle: 0.95, set: 0.4, brake: 0.3, lose: 1.1, stun: 0.45, fall: 0.6 };   // こちらへ向く角度
+  const YAW = { run: 0.42, air: 0.5, glide: 0.85, skate: 1.15, win: 0.9, idle: 0.95, set: 0.4, brake: 0.3, lose: 1.1, stun: 0.45, fall: 0.6 };   // こちらへ向く角度
   const PLANT = /idle|set|win|lose|skate|brake/;   // 両足を地面につけておく姿勢
   const poses = { Hero: { w: {} }, Ghost: { w: {} } };   // 前のコマの向きと、SPECIAL の混ざり具合
 
   // 横から見た角度だけでは作れない、3D専用の姿勢。手足は [上の前後, 下の前後, 上の開き, 下の開き]
   const SPECIAL = {
-    // 力こぶ: こちらを向き、両ひじを肩の高さに上げて前腕を立てる
-    win: (b, t) => {
-      const f = b.flexF, r = Math.sin(t * 48) * 0.05 * f, arm = [0.12, 0.3 + f * 0.2, 1.5 + f * 0.16 + r, 3.0 + f * 0.5 + r], leg = [0.08 + f * 0.1, -0.1 - f * 0.12, 0.3, 0.16];
-      return { arms: [arm, arm], legs: [leg, leg], lean: -0.1 - f * 0.12, head: 0.15 * Math.sin(t * 2.6) };
+    // ゴール後: ひざに手をついて息切れ ⇔ 力なく片手を突き上げる
+    win: b => {
+      const k = b.cheer, mixed = (p, c) => p.map((v, i) => lerp(v, c[i], k));
+      return {
+        arms: [mixed([0.35, 0.05, 0.3, 0.05], [b.arms[0][0], b.arms[0][1], -0.45, -0.3]), mixed([0.35, 0.05, 0.3, 0.05], [0.15, 0.25, 0.2, 0.1])],
+        legs: [mixed([0.5, -0.4, 0.3, 0.2], [0.12, -0.1, 0.18, 0.1]), mixed([0.4, -0.5, 0.3, 0.2], [0.02, -0.16, 0.18, 0.1])], lean: b.lean, nod: b.nod, head: 0.1,
+      };
     },
     // 滑空: 腹ばいぎみに両腕を広げ、必死に羽ばたく
     glide: (b, t) => {
@@ -56,12 +60,12 @@
     rig.yaw = near(rig.yaw, YAW[pose] - q.tilt * 0.45, 14);
     rig.plant = near(rig.plant, PLANT.test(pose) ? 1 : 0, 24);
     const open = pose === 'run' ? 0.3 : 0.2;
-    let now = { arms: q.arms.map(a => [a[0], a[1], open, open * 0.6]), legs: q.legs.map(a => [a[0], a[1], 0.05, 0.03]), lean: q.lean, head: pose === 'idle' ? Math.sin(t * 1.3) * 0.3 : -0.3 };
+    let now = { arms: q.arms.map(a => [a[0], a[1], open, open * 0.6]), legs: q.legs.map(a => [a[0], a[1], 0.05, 0.03]), lean: q.lean, nod: q.nod, head: pose === 'idle' ? Math.sin(t * 0.9) * 0.15 : -0.3 };
     for (const n in SPECIAL) {
       const w = rig.w[n] = near(rig.w[n], pose === n ? 1 : 0, 22);
       if (w < 0.004) continue;
       const s = SPECIAL[n](q, t);
-      for (const k in now) now[k] = blend(now[k], s[k], w);
+      for (const k in now) now[k] = blend(now[k], s[k] || 0, w);
     }
 
     // 骨組み（腰が原点、px）。side: 1 = 見ている側
@@ -96,47 +100,50 @@
     const root = mul(Tr(b.x, b.y + deck, -b.z), Sc(HF * size / V.P.S, HF * size / V.P.VY, HDEEP * HF * size / V.P.D), Rz(-q.bank), Sc(q.scX, q.scY, q.scX), spin, Ry(-rig.yaw), Tr(0, hip, 0));
     body.begin();
     const add = (part, ...m) => body.put(part, mul(root, ...m)), on = (v, ...m) => [Tr(v.x, v.y, v.z), ...m];
-    const head = on(neck, Ry(rig.yaw), Rx(-FACE), Ry(-rig.yaw), Rz(-now.lean * 0.45), Ry(now.head));
+    const head = on(neck, Ry(rig.yaw), Rx(-FACE), Ry(-rig.yaw), Rz(-now.lean * 0.45 - now.nod), Ry(now.head));
     add('Torso', spine); add('Head', ...head);
     for (const a of arms) {
       add('ArmU', ...on(a.from, a.r1)); add('ArmL', ...on(a.mid, a.r2));
-      const w = rig.w.win * (1.8 + q.flexF * 2.2);   // 力こぶ
-      if (w > 0.4) add('Bicep', ...on(a.from, a.r1, Tr(0.6, -7.4, -a.side * (0.9 + q.flexF * 1.6)), Sc(w * 0.95, w * 1.15, w)));
+    }
+    {   // 奥の手に提げたカバン。重みで下を向き、腕の振りに少し遅れて揺れる。転ぶ・落ちる間は手と一緒に回る
+      const a = arms[1], f = now.arms[1][1], loose = /stun|fall/.test(pose);
+      add('Bag', ...on(a.end(13), loose ? a.r2 : Rz(clamp(f * 0.3, -0.5, 0.7))));
     }
     for (const l of legs) { add('LegU', ...on(l.from, l.r1)); add('LegL', ...on(l.mid, l.r2)); add('Foot', ...on(l.ankle, l.foot)); }
-    add('Lens', ...head);
     if (kind === 'Ghost') return null;
 
-    heroLens.value.copy(b.swing > 0 ? BLOOD : b.reap > 0 ? SOUL : LENS);
-    add(pose === 'win' || pose === 'skate' ? 'MouthC' : /glide|air|stun|fall/.test(pose) || b.shout ? 'MouthB' : 'MouthA', ...head);
+    // メガネ: ふだんは鼻までずり落ち、傾いている。力が出ている間だけ上がって光り、疲れた目を隠す
+    const lit = b.power || b.swing > 0 || b.reap > 0, slip = rig.slip = near(rig.slip, lit ? 0 : 1, 18), specs = [...head, Tr(0.5 * slip, -3 * slip, 0), Rx(0.13 * slip)];
+    add('Glasses', ...specs);
+    if (lit) { heroLens.value.copy(b.power ? GOLD : b.swing > 0 ? BLOOD : SOUL); add('Lens', ...specs); }
+    add(pose === 'win' && q.cheer > 0.5 || pose === 'skate' ? 'MouthC' : /glide|air|stun|fall|win/.test(pose) || b.shout || b.power ? 'MouthB' : 'MouthA', ...head);
     // 画面上の位置 (px)
     const screen = v => { v.applyMatrix4(root); return [(v.x - o.cam) * V.P.S - v.z * V.P.SH, V.fy + o.oy + v.z * V.P.D - v.y * V.P.VY, v.z]; };
-    return { neck: screen(neck.clone().add(V3(-4, -1, 0))) };
+    return { tie: screen(V3(7.5, 19.5, 2.5).applyMatrix4(spine)) };
   }
 
-  // 首のタオル。js/draw2d/hero.js の towel() が決めた画面上の折れ線を、ねじれた布の帯にする
-  const TOWEL = [[-1, 0], [-0.28, 0], [-0.28, 1], [0.28, 1], [0.28, 0], [1, 0]], TN = 9;   // [幅の位置, 色]
-  let towelMesh = null;
-  function makeTowel() {
-    const m = TOWEL.length, geo = new T.BufferGeometry(), c = new Float32Array(TN * m * 4).fill(0.05), idx = [];
-    const cols = [C3('#F4EDE1'), C3('#4A90D9')];
-    for (let i = 0; i < TN; i++) TOWEL.forEach(([, k], j) => cols[k].toArray(c, (i * m + j) * 4));
-    for (let i = 0; i < TN - 1; i++) for (let j = 0; j < m; j += 2) { const a = i * m + j; idx.push(a, a + 1, a + m, a + 1, a + m + 1, a + m); }
-    for (const n of ['position', 'normal']) geo.setAttribute(n, new T.BufferAttribute(new Float32Array(TN * m * 3), 3).setUsage(T.DynamicDrawUsage));
+  // ネクタイ。js/draw2d/hero.js の tie() が決めた画面上の折れ線を、ねじれた布の帯にする
+  const TIE = [1.5, 1.6, 1.9, 2.2, 2.6, 3.0, 3.4, 3.7, 0.2], TN = TIE.length;   // 結び目から先までの、幅の半分 (px)。先はとがる
+  let tieMesh = null;
+  function makeTie() {
+    const geo = new T.BufferGeometry(), c = new Float32Array(TN * 8).fill(0.25), idx = [], red = C3('#D8334A'), dark = C3('#A81F3A');
+    for (let i = 0; i < TN * 2; i++) (i % 2 ? dark : red).toArray(c, i * 4);
+    for (let a = 0; a < TN * 2 - 2; a += 2) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    for (const n of ['position', 'normal']) geo.setAttribute(n, new T.BufferAttribute(new Float32Array(TN * 6), 3).setUsage(T.DynamicDrawUsage));
     geo.setAttribute('color', new T.BufferAttribute(c, 4)); geo.setIndex(idx);
     heroScale.value.set(1 / V.P.S, 1 / V.P.VY, HDEEP / V.P.D);   // 体をつぶす比率。陰影はつぶす前の形で計算する
-    towelMesh = new T.Mesh(geo, towelMat()); towelMesh.matrixAutoUpdate = false; towelMesh.frustumCulled = false; towelMesh.castShadow = true; V.scene.add(towelMesh);
+    tieMesh = new T.Mesh(geo, tieMat()); tieMesh.matrixAutoUpdate = false; tieMesh.frustumCulled = false; tieMesh.castShadow = true; V.scene.add(tieMesh);
   }
-  function layTowel(o, pts, z, t) {
-    const { position: p, normal: nor } = towelMesh.geometry.attributes, m = TOWEL.length;
+  function layTie(o, pts, z, t) {
+    const { position: p, normal: nor } = tieMesh.geometry.attributes;
     for (let i = 0; i < TN; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(TN - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, tw = 0.75 * Math.sin(t * 7 - i * 0.8), c = Math.cos(tw), s = Math.sin(tw);
-      TOWEL.forEach(([w], j) => {
-        const h = w * 4.4 * c, px = pts[i][0] + nx * h, py = pts[i][1] + ny * h, d = -w * s * 0.05;   // 奥へずらす量
+      const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, tw = 0.6 * Math.sin(t * 7 - i * 0.8), c = Math.cos(tw), s = Math.sin(tw);
+      for (const w of [-1, 1]) {
+        const h = w * TIE[i] * HF * c, px = pts[i][0] + nx * h, py = pts[i][1] + ny * h, d = -w * s * 0.05, j = i * 2 + (w > 0 ? 1 : 0);   // d: 奥へずらす量
         const wz = z - d, x = (px + wz * V.P.SH) / V.P.S + o.cam, y = (V.fy + o.oy + wz * V.P.D - py) / V.P.VY;
-        p.setXYZ(i * m + j, x, y, wz); nor.setXYZ(i * m + j, -nx * s, ny * s, c);
-      });
+        p.setXYZ(j, x, y, wz); nor.setXYZ(j, -nx * s, ny * s, c);
+      }
     }
     p.needsUpdate = nor.needsUpdate = true;
   }
@@ -168,23 +175,23 @@
   }
   function layHeroes(o, t) {
     used = 0;
-    const h = o.hero, power = h.swing > 0 ? BLOOD : SOUL;
+    const h = o.hero, power = h.power ? GOLD : h.swing > 0 ? BLOOD : SOUL;
     for (const e of o.hops) {   // 踏み切りの波紋
       const q = e.t / 0.35; if (q >= 1) continue;
       pulse(e.x, e.z, 0.04, 0.8 + (1.5 + 0.3 * Math.min(e.n, 8)) * q, SOUL, (1 - q) * 0.6);
     }
-    if (h.reap > 0) for (let c = Math.max(V.winA, Math.floor(h.x - 10)); c < h.x + 10; c++)   // 斬れる障害物の印
-      if (cell(c, h.row) === 'H' && !broken.has(c * 4 + h.row)) put('Beam', at(c + 0.5, h.row + 0.5, 0.93, 1), SOUL);
-    const lit = h.reap > 0 || h.swing > 0;
+    if (h.reap > 0 || h.power) for (let c = Math.max(V.winA, Math.floor(h.x - 10)); c < h.x + 10; c++)   // 斬れる・なぎ倒せる障害物の印
+      if (cell(c, h.row) === 'H' && !broken.has(c * 4 + h.row)) put('Beam', at(c + 0.5, h.row + 0.5, 0.93, 1), h.power ? GOLD : SOUL);
+    const lit = h.power || h.reap > 0 || h.swing > 0;
     heroRim.value.copy(lit ? power : PAD).multiplyScalar(lit ? 0.75 + 0.25 * Math.sin(t * 22) : 0.12);
-    S3.hero = null; towelMesh.visible = false;
+    S3.hero = null; tieMesh.visible = false;
     if (h.board) put('Board', boardAt(h.x, h.y, h.z, h.tilt));
     if (h.look) {
       if (h.shade) flat('Shade', h.x, h.z, 0.035, (h.board ? 1.25 : 0.86) * h.shade, (h.board ? 0.5 : 0.42) * h.shade, col.setRGB(0.85, 0, 0));
       if (h.ring) pulse(h.x, h.z, 0.045, h.ring * 0.96, h.glide ? SOUL : GOLD, 1);
       S3.hero = layBody('Hero', o, h, t, o.dt);
-      const n = S3.hero.neck; towelMesh.visible = true;
-      layTowel(o, h.towel(n), n[2] - 0.02, t);
+      const n = S3.hero.tie; tieMesh.visible = true;
+      layTie(o, h.tie(n), n[2] + 0.1, t);
       if (lit) disc('Halo', h.x, h.y + 0.95, h.z, 74, 84, tint(power, 0.5), 0.6);
     } else { poses.Hero.on = false; rigs.Hero.show(false); }
     const g = o.ghost; soulOn.value = o.cord ? 1 : 0; layCord(o.cord, t);
@@ -197,5 +204,5 @@
   }
   const GHOST_A = C3('#66D6DE'), GHOST_B = C3('#B0F7FF');
 
-  Object.assign(S3, { makeTowel, makeCord, layHeroes });
+  Object.assign(S3, { makeTie, makeCord, layHeroes });
 })(window.STAGE3D);

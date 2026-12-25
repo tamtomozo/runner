@@ -4,7 +4,7 @@
   const T = window.THREE;
   const V = S3.V, {
     M, C3, LAYERS, kits, rigs, time, mistC, clear, flush, soft, addMesh, addKit, addBodies, watchSpeed, layScenery, layGround, layHurdles, track, layItems,
-    layMist, makeTowel, makeCord, layHeroes,
+    layMist, makeTie, makeCord, layHeroes,
   } = S3;
 
   const glCv = document.getElementById('gl'), skyCv = document.getElementById('sky');
@@ -38,13 +38,13 @@
       addMesh('Mist', quad, soft(false, 'gl_FragColor = vec4(pow(tint, vec3(1.0 / 2.2)), 0.42 * a);'), 1);
       addMesh('Shade', quad, soft(false, 'gl_FragColor = vec4(0.02, 0.012, 0.04, vC.r * smoothstep(0.0, 0.35, a));'), 2);
       addMesh('Halo', quad, soft(true, 'gl_FragColor = vec4(pow(vC, vec3(1.0 / 2.2)), a * a);'), 4);
-      makeTowel(); makeCord();
+      makeTie(); makeCord();
       V.loaded = true; S3.ready = true;
     }, e => { console.error('stage', e); notice(true); });
   }
 
-  // ---- 毎コマ動く小物: 魂・骨ボード・灯り・光の輪 ----
-  const LIVE = ['Ring', 'Soul', 'Spark', 'Board', 'LanternFire', 'Halo', 'Shade', 'Mist', 'Beam', 'GhostBoard'];
+  // ---- 毎コマ動く小物: ドリンク・骨ボード・灯り・光の輪 ----
+  const LIVE = ['Ring', 'Drink', 'Spark', 'Board', 'LanternFire', 'Halo', 'Shade', 'Mist', 'Beam', 'GhostBoard'];
 
   // ---- 視点。上に重ねる2Dの絵（js/game/view.js の X, Y）と1ピクセルもずれないように、行列を直接作る ----
   const dir = new T.Vector3(), eye = new T.Vector3(), zero = new T.Vector3(), up = new T.Vector3(0, 1, 0);
@@ -106,7 +106,7 @@
       V.moon.target.position.set(a + (b - a) / 2, 0, -2);
       V.moon.position.copy(V.moon.target.position).add(eye.set(3.2, 8, -4));
     }
-    if (track(o.hit, o.sliced, o.clock) || moved || moving) moving = layHurdles(o.calm ? o.clock + 9 : o.clock);
+    if (track(o, o.clock) || moved || moving) moving = layHurdles(o.clock, o.calm);
 
     clear(LIVE); layItems(o, t, a, b); layHeroes(o, t); layMist(o, t); flush(LIVE);
     for (const l of LAYERS) {

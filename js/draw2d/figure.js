@@ -1,134 +1,78 @@
-// マップとメニューに出す、小さな主人公の絵（走る・立つ）。コースを走る主人公は js/draw3d/hero.js
+// マップとメニューに出す、小さな主人公（疲れたサラリーマン）の絵（走る・立つ）。コースを走る主人公は js/draw3d/hero.js
 (function (RUN) {
   'use strict';
-  const { COL, g, disc, line, rr, bodyPose } = RUN;
+  const { COL, g, disc, line, rr, poly, bodyPose } = RUN;
 
-  // ひじ・ひざの分厚いプロテクター（サポーター）
-  function padShell(pt, r, ghost, color) {
-    const [x, y] = pt;
-    if (ghost) { disc(color, x, y, r); return; }
-    // 黒ベルト＋丸っこい硬質プラスチックパッド＋テカリ
-    disc(COL.ink, x, y, r + 2.2);
-    disc(COL.padStrap, x, y, r + 0.8);
-    disc(COL.padGear, x + 1.4, y - 0.5, r * 0.88);
-    disc(COL.white, x + 2.4, y - 2.0, r * 0.28);
-  }
   function figure(px, py, pose, ph, speed, vy, color, outline, size, opts) {
     opts = opts || {};
-    const ghost = !!opts.ghost;
-    const { lean, hipY, legs, arms, jumpOff, scX, scY, visY, bank } = bodyPose(pose, ph, speed, vy, opts);
+    const ghost = !!opts.ghost, of = c => ghost ? color : c;
+    const { lean, nod, hipY, legs, arms, jumpOff, scX, scY, visY, bank } = bodyPose(pose, ph, speed, vy, opts);
     const limb = (x, y, a, b, l1, l2) => {
       const kx = x + Math.sin(a) * l1, ky = y + Math.cos(a) * l1;
       return [[x, y], [kx, ky], [kx + Math.sin(b) * l2, ky + Math.cos(b) * l2]];
     };
+    const part = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
     g.save(); g.translate(px, py - jumpOff * size + visY * size); g.rotate(bank); g.scale(size * scX, size * scY);
-    const hx = -2, hy = -hipY;
+    const hx = -2, hy = -hipY, sx = hx + Math.sin(lean) * 25, sy = hy - Math.cos(lean) * 25;
+    const drop = lean * 0.55 + nod, head = [sx + Math.sin(drop) * 15 + 2, sy - Math.cos(drop) * 14 + 1];   // 猫背で、頭が前に落ちる
+    const [armFront, armBack] = arms.map(a => limb(sx, sy + 3, a[0], a[1], 13, 12)), [legFront, legBack] = legs.map(a => limb(hx, hy, a[0], a[1], 16, 17));
 
-    const sx = hx + Math.sin(lean) * 25, sy = hy - Math.cos(lean) * 25;
-    const head = [sx + Math.sin(lean) * 14 + 2, sy - 13];
-    const armBack = limb(sx, sy + 3, arms[1][0], arms[1][1], 13, 12);
-    const legBack = limb(hx, hy, legs[1][0], legs[1][1], 16, 17);
-    const legFront = limb(hx, hy, legs[0][0], legs[0][1], 16, 17);
-    const armFront = limb(sx, sy + 3, arms[0][0], arms[0][1], 13, 12);
+    const drawArm = (p, c) => {   // 上着のそで、シャツの袖口、手
+      if (outline) line(COL.ink, 9.4, p);
+      line(of(c), 6.4, [p[0], p[1], part(p[1], p[2], 0.72)]);
+      if (!ghost) { line(COL.white, 5.4, [part(p[1], p[2], 0.76), part(p[1], p[2], 0.84)]); disc(COL.skin, p[2][0], p[2][1], 3.2); }
+    };
+    const drawLeg = (p, c) => {   // よれたズボンと革靴
+      if (outline) line(COL.ink, 10.4, p);
+      line(of(c), 7.4, [p[0], p[1], part(p[1], p[2], 0.86)]);
+      const [x, y] = p[2];
+      if (outline) line(COL.ink, 8.4, [[x - 1, y], [x + 6, y + 0.6]]);
+      line(of(COL.shoe), 5.4, [[x - 1, y], [x + 6, y + 0.6]]);
+    };
 
-    const jerseyC = ghost ? color : COL.jersey;
-    const shortsC = ghost ? color : COL.shorts;
-    const skinC = ghost ? color : COL.skin;
-
-    // ---- 後ろの腕（半袖ジャージ＋素腕＋ひじサポーター） ----
-    if (outline) line(COL.ink, 8.6, armBack);
-    line(jerseyC, 5.8, [armBack[0], [(armBack[0][0] + armBack[1][0]) * 0.5, (armBack[0][1] + armBack[1][1]) * 0.5]]);
-    line(skinC, 4.3, [[(armBack[0][0] + armBack[1][0]) * 0.5, (armBack[0][1] + armBack[1][1]) * 0.5], armBack[1], armBack[2]]);
-    padShell(armBack[1], 3.8, ghost, color);   // 後ろひじのサポーター
-    if (!ghost) disc(skinC, armBack[2][0], armBack[2][1], 3.3);
-
-    // ---- 後ろの脚（短パン＋ひざサポーター＋長すぎる白ハイソックス＋運動靴） ----
-    if (outline) line(COL.ink, 9.4, legBack);
-    line(shortsC, 7.2, [legBack[0], [(legBack[0][0] + legBack[1][0]) * 0.55, (legBack[0][1] + legBack[1][1]) * 0.55]]);
-    line(skinC, 5, [[(legBack[0][0] + legBack[1][0]) * 0.55, (legBack[0][1] + legBack[1][1]) * 0.55], legBack[1]]);
-    line(ghost ? color : COL.white, 5.2, [legBack[1], legBack[2]]);   // 上まで引っ張り上げた白ソックス
-    padShell(legBack[1], 4.4, ghost, color);   // 後ろひざのサポーター
-    if (!ghost) {
-      disc(COL.ink, legBack[2][0] + 2, legBack[2][1], 5);
-      disc(COL.vermilion, legBack[2][0] + 2.5, legBack[2][1] - 0.5, 3.6);
-    }
-
-    // ---- 胴体（ダボッとした体操着ジャージ＋紺の短パン＋ちょっとぽっこり感） ----
-    if (outline) line(COL.ink, 16.5, [[hx, hy + 2], [sx, sy + 1]]);
-    line(jerseyC, 11.6, [[hx, hy], [sx, sy + 1]]);
-    if (!ghost) {
-      // 体操着のダサい2本白ライン＆紺のズボン腰
-      line(COL.white, 1.8, [[sx - 3, sy + 4], [hx - 3, hy - 1]]);
-      line(COL.white, 1.8, [[sx + 0.8, sy + 5], [hx + 0.8, hy]]);
-      line(shortsC, 11.4, [[hx, hy + 1], [hx, hy + 4]]);
-      line(COL.white, 2.2, [[hx - 5, hy + 1], [hx + 5, hy + 1]]);
-    }
-
-    // ---- 前の脚（短パン＋ひざサポーター＋長すぎる白ハイソックス＋運動靴） ----
-    if (outline) line(COL.ink, 9.4, legFront);
-    line(shortsC, 7.2, [legFront[0], [(legFront[0][0] + legFront[1][0]) * 0.55, (legFront[0][1] + legFront[1][1]) * 0.55]]);
-    line(skinC, 5, [[(legFront[0][0] + legFront[1][0]) * 0.55, (legFront[0][1] + legFront[1][1]) * 0.55], legFront[1]]);
-    line(ghost ? color : COL.white, 5.2, [legFront[1], legFront[2]]);
-    if (!ghost) {
-      // ソックスのダサい赤2本ライン
-      const mx = (legFront[1][0] + legFront[2][0]) * 0.5, my = (legFront[1][1] + legFront[2][1]) * 0.5;
-      line(COL.vermilion, 1.8, [[mx - 2.2, my], [mx + 2.2, my]]);
-      disc(COL.ink, legFront[2][0] + 2, legFront[2][1], 5.2);
-      disc(COL.vermilion, legFront[2][0] + 2.5, legFront[2][1] - 0.5, 3.8);
-    }
-    padShell(legFront[1], 4.7, ghost, color);  // 前ひざのサポーター（くっきり主張！）
-
-    // ---- 前の腕（半袖ジャージ＋素腕＋ひじサポーター） ----
-    if (outline) line(COL.ink, 8.6, armFront);
-    line(jerseyC, 5.8, [armFront[0], [(armFront[0][0] + armFront[1][0]) * 0.5, (armFront[0][1] + armFront[1][1]) * 0.5]]);
-    line(skinC, 4.3, [[(armFront[0][0] + armFront[1][0]) * 0.5, (armFront[0][1] + armFront[1][1]) * 0.5], armFront[1], armFront[2]]);
-    padShell(armFront[1], 4.1, ghost, color);  // 前ひじのサポーター（くっきり主張！）
-    if (!ghost) disc(skinC, armFront[2][0], armFront[2][1], 3.5);
-
-    // ---- 頭：大きすぎる安全ヘルメット＋分厚いゴーグル＋あご紐＋必死な表情 ----
-    const [hx0, hy0] = head;
-    g.translate(hx0, hy0); g.scale(0.92, 0.92); g.translate(-hx0, -hy0);   // 細い体に合わせて少し小さく
-    // 顔
-    if (outline) disc(COL.ink, hx0 + 1, hy0 + 1, 11.5);
-    disc(skinC, hx0 + 1, hy0 + 1, 9.2);
-
-    // 大きくて野暮ったい安全ヘルメット（頭よりひと回りデカい黄色のドーム＋ツバ）
-    g.save();
-    g.fillStyle = ghost ? color : COL.helmet;
-    g.strokeStyle = outline ? COL.ink : color;
-    g.lineWidth = outline ? 3.4 : 1.5;
-    g.beginPath();
-    g.arc(hx0, hy0 - 2.5, 13.5, Math.PI * 0.98, -0.05);
-    // 前に突き出たダサいツバ
-    g.lineTo(hx0 + 17.5, hy0 - 3.5);
-    g.lineTo(hx0 + 13, hy0 - 0.5);
-    g.lineTo(hx0 - 13.5, hy0 - 1.5);
-    g.closePath();
-    g.fill(); g.stroke();
-    if (!ghost) {
-      // ヘルメットの通気穴＆白ストライプ
-      line(COL.white, 2.8, [[hx0 - 8, hy0 - 11], [hx0 + 6, hy0 - 11.5]]);
-      rr(COL.helmetShade, hx0 - 8, hy0 - 8.5, 6, 3, 1.5);
-      rr(COL.helmetShade, hx0 + 1, hy0 - 8.5, 6, 3, 1.5);
-      // あご紐（黒のV字ストラップ）
-      line(COL.ink, 2.1, [[hx0 - 5, hy0 - 1], [hx0 - 1, hy0 + 10], [hx0 + 4, hy0 + 1]]);
-    }
+    // 奥の手に提げた、書類のはみ出たカバン
+    const [bx, by] = armBack[2];
+    g.save(); g.translate(bx, by); g.rotate(-arms[1][1] * 0.25);
+    if (outline) rr(COL.ink, -10.5, 2.5, 21, 16, 3.5);
+    if (!ghost) { poly(COL.white, -6, 5, -7.5, 0.5, -2.5, -0.5, -1.5, 5); poly(COL.white, 3, 5, 4.5, -0.5, 8.5, 1, 7, 5); }
+    rr(of(COL.bag), -8.8, 4.2, 17.6, 12.6, 2); if (!ghost) { rr(COL.bagShade, -8.8, 4.2, 17.6, 5, 2); rr(COL.gold, -1.6, 7.6, 3.2, 3.2, 0.8); }
     g.restore();
+    drawArm(armBack, COL.suitShade);
+    drawLeg(legBack, COL.suitShade);
 
-    // ごついゴーグル（黒い太バンド＋白い厚フレーム＋大きい水色レンズ）
-    line(ghost ? color : COL.ink, 4.2, [[hx0 - 12, hy0 + 0.5], [hx0 + 9, hy0 + 0.5]]);
+    // 上着と、前からのぞくシャツ
+    if (outline) line(COL.ink, 17, [[hx, hy + 2], [sx, sy + 1]]);
+    line(of(COL.suit), 12.2, [[hx, hy + 1], [sx, sy + 1]]);
+    drawLeg(legFront, COL.pants);
     if (!ghost) {
-      g.save();
-      // 顔から少し飛び出すごついゴーグル本体
-      rr(COL.ink, hx0 + 3.5, hy0 - 4.8, 10.5, 10.2, 4.2);
-      rr(COL.white, hx0 + 4.8, hy0 - 3.6, 8.2, 7.8, 3.2);
-      rr(COL.goggle, hx0 + 6.0, hy0 - 2.4, 5.8, 5.4, 2.2);
-      // レンズの反射＋奥に透ける焦った小さな黒目
-      disc(COL.ink, hx0 + 9.2, hy0 + 0.3, 1.2);
-      line(COL.white, 1.4, [[hx0 + 7.2, hy0 - 1.5], [hx0 + 8.6, hy0 - 0.2]]);
-      line(COL.ink, 1.8, [[hx0 + 4.5, hy0 + 6.4], [hx0 + 8.5, hy0 + 5.8]]);   // 口
-      g.restore();
+      const nx = Math.cos(lean), ny = Math.sin(lean), at = (t, o) => { const [x, y] = part([sx, sy], [hx, hy], t); return [x + nx * o, y + ny * o]; };
+      poly(COL.white, ...at(-0.12, 0.5), ...at(-0.1, 6), ...at(0.95, 6), ...at(1.12, 4.6), ...at(0.55, 3));
+      line(COL.suitShade, 1.6, [at(-0.12, 0.5), at(0.55, 3), at(1.05, 4)]);
+      // 緩んで垂れたネクタイ
+      const [tx, ty] = at(0.12, 5);
+      line(COL.tie, 2.4, [at(-0.08, 1.5), [tx, ty]]); poly(COL.tie, tx - 1.4, ty, tx + 1.4, ty, tx + 3, ty + 12, tx + 0.6, ty + 15.5, tx - 2, ty + 12);
+    }
+    drawArm(armFront, COL.suit);
+
+    // ---- 頭：ボサボサの髪、冷却シート、ずれたメガネ、半開きの目とクマ ----
+    g.translate(head[0], head[1]); g.rotate(drop * 0.6); g.scale(0.95, 0.95);
+    const hair = [-9, 3, -13.5, 3.5, -10.5, -1, -15.5, -3, -11, -5.5, -14, -10.5, -8.5, -9.5, -8.5, -15, -4, -11.5, -1, -17.5, 1.5, -11.8, 6.5, -14.5, 7, -9.5, 11, -8.5, 8.5, -5, 3, -6, -1, -2, -3, 4];
+    if (outline) { disc(COL.ink, 1, 0, 11.6); g.strokeStyle = COL.ink; g.lineWidth = 4; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < hair.length; i += 2) g.lineTo(hair[i], hair[i + 1]); g.closePath(); g.stroke(); }
+    disc(of(COL.skin), 1, 0, 9.6);
+    if (!ghost) {
+      g.globalAlpha = 0.45; g.fillStyle = COL.bruise; g.beginPath(); g.arc(1, 0, 9.6, 0.35, 1.9); g.closePath(); g.fill(); g.globalAlpha = 1;   // 無精ひげ
+      disc(COL.skin, 10.8, 1.6, 2);
+    }
+    poly(of(COL.hair), ...hair);
+    if (!ghost) {
+      disc(COL.skin, -2.5, 1.4, 2.2);
+      g.save(); g.translate(6.6, -5.6); g.rotate(0.45); rr(COL.sheet, -3.6, -2, 7.2, 4, 1.4); g.restore();
+      g.globalAlpha = 0.85; line(COL.bruise, 2.2, [[4.4, 4], [8.4, 4.3]]); g.globalAlpha = 1;
+      disc(COL.white, 6.6, 0.9, 2.7); disc(COL.ink, 7.6, 1.7, 1.2);
+      g.fillStyle = COL.skin; g.beginPath(); g.arc(6.6, 0.7, 3, Math.PI, 0); g.fill(); line(COL.ink, 1.3, [[3.8, 1], [9.4, 0.6]]);
+      g.strokeStyle = COL.ink; g.lineWidth = 1.4; g.beginPath(); g.arc(6.8, 1.7, 3.9, 0, 7); g.stroke(); line(COL.ink, 1.4, [[3, 1.4], [-2.5, 0]]);
+      line(COL.ink, 1.6, [[4.8, 7.6], [6.6, 6.8], [8.2, 7.4]]);
     }
     g.restore();
   }

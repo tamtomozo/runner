@@ -3,8 +3,8 @@
   'use strict';
   const { C, course, cell } = SIM;
   const G = RUN.G, V = RUN.V, {
-    COL, clamp, lerp, FONT, D, S, X, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, isFrozen, lastSecs, remTime,
-    stick, taps, drawSoulIcon, mapIcon, numeral, crown, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, gear, digits, gain, gainCol, SPLIT_SHOW, drawResult, drawMenu,
+    COL, clamp, lerp, FONT, D, S, X, calm, COUNT_STEP, BTN, g, line, disc, poly, rr, ghostAt, isPowered, lastSecs, remTime,
+    stick, taps, drawSoulIcon, drinkIcon, mapIcon, numeral, crown, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, gear, digits, gain, gainCol, SPLIT_SHOW, drawResult, drawMenu,
   } = RUN;
 
   // 床の下の帯
@@ -53,34 +53,33 @@
 
     // ---- 残り5秒から、スタートの 3, 2, 1 と同じ場所・同じ大きさで数える。出たあとは薄くして、先の障害物が見えるようにする ----
     const n = lastSecs();
-    if (n) { const p = isFrozen() ? 1 : n - remTime() / C.PACE; bigCount(n, p, n <= 3 ? COL.blood : COL.bone, isFrozen() ? 0.35 : lerp(1, 0.45, clamp((p - 0.35) / 0.35, 0, 1))); }
+    if (n) { const p = n - remTime() / C.PACE; bigCount(n, p, n <= 3 ? COL.blood : COL.bone, lerp(1, 0.45, clamp((p - 0.35) / 0.35, 0, 1))); }
 
     // ---- 上部中央：残り時間 ----
     {
-      const rem = remTime(), frozen = isFrozen(), urgent = !frozen && (n > 0 || G.mode === 'fail');
+      const rem = remTime(), powered = isPowered(), urgent = n > 0 || G.mode === 'fail';
       const q = G.touch ? clamp(V.u * 0.85, 0.9, 1.35) : 1;
       const bw = 178, bh = 46, by = 32 * q;
       g.save(); g.translate(V.W / 2, by); g.scale(q, q);
-      const borderC = frozen ? COL.soul : urgent ? COL.blood : COL.bandEdge;
-      if (frozen || G.freezeFlash > 0.05) {
-        g.globalAlpha = 0.25 + G.freezeFlash * 0.35;
-        rr(COL.soul, -bw / 2 - 7, -bh / 2 - 7, bw + 14, bh + 14, 22);
+      const borderC = powered ? COL.gold : urgent ? COL.blood : COL.bandEdge;
+      if (powered || G.drinkFlash > 0.05) {
+        g.globalAlpha = 0.25 + G.drinkFlash * 0.35;
+        rr(COL.gold, -bw / 2 - 7, -bh / 2 - 7, bw + 14, bh + 14, 22);
         g.globalAlpha = 1;
       }
       rr(borderC, -bw / 2 - 3, -bh / 2 - 3, bw + 6, bh + 6, 17);
-      rr(frozen ? '#102430' : '#140F24', -bw / 2, -bh / 2, bw, bh, 14);
-      // 左アイコン（魂：停止中は蒼白、残り5秒からは赤）
-      drawSoulIcon(-bw / 2 + 27, 2, 0.72, frozen ? COL.soul : urgent ? COL.blood : COL.boneShade);
+      rr('#140F24', -bw / 2, -bh / 2, bw, bh, 14);
+      // 左アイコン（ふだんは魂で、残り5秒からは赤。パワーアップ中は「魂」の缶）
+      if (powered) drinkIcon(-bw / 2 + 27, 0, 0.95);
+      else drawSoulIcon(-bw / 2 + 27, 2, 0.72, urgent ? COL.blood : COL.boneShade);
       // 残りの秒数
-      const numC = frozen ? COL.soul : urgent ? (beat ? COL.blood : '#FF8596') : COL.bone;
+      const numC = urgent ? (beat ? COL.blood : '#FF8596') : COL.bone;
       digits(rem, 16, 1, 31, numC);
-      // 魂による一時停止ゲージ（停止中のみ下に表示）
-      const fLeft = G.s.freeze;
-      if (frozen && fLeft > 0) {
-        const frac = clamp(fLeft / C.SOUL_FREEZE, 0, 1.5);
-        const gw = (bw - 24) * Math.min(1, frac);
-        rr(COL.ink, -(bw - 20) / 2, bh / 2 + 5, bw - 20, 8, 4);
-        rr(COL.soul, -(bw - 24) / 2, bh / 2 + 6.5, gw, 5, 3);
+      // パワーアップの残り（その間だけ下に表示。最後の1秒は点滅）
+      if (powered) {
+        const left = G.s.power / C.PACE, blink = left < 1 && Math.floor(left * 10) % 2;
+        rr(COL.ink, -bw / 2, bh / 2 + 6, bw, 14, 7);
+        rr(blink ? COL.white : COL.gold, -bw / 2 + 3, bh / 2 + 9, Math.max(8, (bw - 6) * G.s.power / C.POWER_DUR), 8, 4);
       }
       g.restore();
     }

@@ -5,13 +5,13 @@
   const G = RUN.G, { lerp, clamp } = RUN;
 
   // 記録を全員分リセットしたいときは SAVE の数字を上げる（古い記録は次に開いたとき消える）。ステージの配置を変えると、そのステージの記録だけが新しくなる
-  const SAVE = 'run.best.7.', keyOf = n => SAVE + hash(stages[n].rows.join());
+  const SAVE = 'run.best.8.', keyOf = n => SAVE + hash(stages[n].rows.join());
   try { Object.keys(localStorage).filter(k => k.startsWith('run.best.') && !k.startsWith(SAVE)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
 
   function hash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
   const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  // ステージごとの自己ベスト。rem: 残り時間、time: 完走タイム、rec と ghost: ゴースト、splits: 各駅を通ったときに使っていた時間（timer）
+  // ステージごとの自己ベスト。rem: 残り時間、time: 完走タイム、rec と ghost: ゴースト、splits: 各駅を通ったときに使っていた時間
   // 残り時間で持つので、制限時間（limit）を変えたら、その差だけ直す
   G.bests = stages.map((q, n) => {
     const b = load(keyOf(n)); if (!b) return null;

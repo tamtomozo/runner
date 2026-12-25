@@ -30,7 +30,7 @@ class Part:
     """面ごとに色と材質を持つメッシュ"""
 
     def __init__(self, gloss=None):
-        self.gloss = gloss   # 色 → ツヤ（0〜1）の表。頂点色の4つ目に入れる。主人公・骨ボード・魂が使う
+        self.gloss = gloss   # 色 → ツヤ（0〜1）の表。頂点色の4つ目に入れる。主人公・骨ボード・ドリンクが使う
         self.bm = bmesh.new()
         self.col = self.bm.loops.layers.float_color.new('Color')
 
@@ -363,20 +363,32 @@ def flame(p, r, h, z, inner, outer):
     lathe(p, [(a, b + z) for a, b in prof], 9, col, 'glow', wob=lambda q, j, i: q + Vector((0.12 * h * max(0, (q.z - z) / h - 0.5), 0, 0)))
 
 
-def soul():
-    """人魂。しずく形の体、うしろへなびく先、飛び出した目と、小さな手。陰影はゲーム側の soulMat"""
-    eye, glint = '#06242C', '#F4FFFE'
-    p = Part({eye: 1, glint: 0.2})
-    top, low, r, h, z = lin('#2FD9D2'), lin('#D9FFFB'), 0.185, 0.66, -0.2
-    def col(c):
-        k = max(0, min(1, (c.z - z) / h * 1.5 - 0.1))
-        return [a + (b - a) * k for a, b in zip(low, top)]
-    prof = [(0, 0), (.3, .01), (.58, .045), (.82, .115), (.96, .21), (1, .31), (.95, .41), (.83, .51), (.66, .61), (.48, .71), (.32, .8), (.19, .88), (.09, .95), (0, 1)]
-    lathe(p, [(a * r, b * h + z) for a, b in prof], 24, col, wob=lambda q, j, i: q + Vector((-0.55 * max(0, (q.z - z) / h - 0.5) ** 1.6, 0, 0)))
+def drink():
+    """「魂」ブランドのエナジードリンクの缶。正面に光る人魂の印。原点は缶の中ほど"""
+    body, gold, steel, flame_, eye = '#1C2C6E', '#FFC23C', '#D5DCEC', '#5EF2E8', '#0A1330'
+    p = Part({body: 0.7, gold: 0.75, steel: 0.85, flame_: 1, eye: 0.3})   # ツヤ 1 は魂の光
+    n, r = 28, 0.165
+    lathe(p, [(0, -0.33), (0.11, -0.33), (0.13, -0.318), (r, -0.275)], n, steel)
+    lathe(p, [(r, -0.275), (r, -0.225)], n, gold)
+    lathe(p, [(r, -0.225), (r, 0.19)], n, body)
+    lathe(p, [(r, 0.19), (r, 0.235)], n, gold)
+    lathe(p, [(r, 0.235), (0.132, 0.3), (0.132, 0.316), (0.138, 0.328), (0.122, 0.33), (0.114, 0.312), (0, 0.312)], n, steel)
+    p.slab(-0.022, 0.022, -0.075, 0.03, 0.312, 0.332, steel, ch=0.005)   # プルタブ
+    def on(u, z, h):   # 缶の正面 (-y) に沿わせる
+        a = u / r - math.pi / 2
+        return ((r + h) * math.cos(a), (r + h) * math.sin(a), z)
+    def drop_(size, z0, h, color):   # しずく形の人魂
+        prof = [(0, 0), (.5, .03), (.82, .115), (.97, .21), (1, .31), (.95, .41), (.83, .51), (.66, .61), (.48, .71), (.32, .8), (.19, .88), (.09, .95), (.01, 1)]
+        w, tall = size
+        at = lambda k, t: (k * w - 0.055 * max(0, t - 0.5) ** 1.4 * 2.6, z0 + t * tall)
+        for (a, s), (b, t) in zip(prof, prof[1:]):
+            for i in range(8):
+                k, m = i / 4 - 1, (i + 1) / 4 - 1
+                p.face([on(*at(k * a, s), h), on(*at(m * a, s), h), on(*at(m * b, t), h), on(*at(k * b, t), h)], color)
+    drop_((0.118, 0.36), -0.19, 0.004, flame_)
     for sg in (1, -1):
-        p.ball(0.02 + sg * 0.066, -0.158, 0.045, 0.034, eye, scale=(1, 0.6, 1.45), sub=2)
-        p.ball(0.032 + sg * 0.066, -0.18, 0.066, 0.0105, glint, sub=1)
-        p.ball(sg * 0.187, -0.05, -0.02, 0.045, '#D9FFFB', scale=(1.25, 1, 0.85), sub=2)
+        a = on(sg * 0.042, -0.075, 0.004)
+        p.ball(*a, 0.021, eye, scale=(1, 0.5, 1.5), sub=2)
     return p
 
 
@@ -782,18 +794,20 @@ def crypt():
     return p
 
 
-# ---- 主人公。単位は px（js/draw2d/figure.js と同じ寸法）。x = 前、-y = 見ている側、z = 上 ----
+# ---- 主人公（疲れたサラリーマン）。単位は px（js/draw2d/figure.js と同じ寸法）。x = 前、-y = 見ている側、z = 上 ----
 # 関節ごとに別の部品にし、原点を付け根の関節に置く。腕と脚は下向きに作る。動きは js/draw3d/hero.js が付ける
-JERSEY, SHORTS, SKIN, SHOE = '#3CA36B', '#2A3759', '#F6DCC4', '#EA2B3F'
-HELMET, HELMET_D, PADC, STRAP, TOWEL = '#F5CD42', '#B98C14', '#FF7838', '#1B2030', '#4A90D9'
+SUIT, SUIT_D, PANTS, SKIN, HAIR = '#6A80B4', '#46588A', '#52659A', '#E9D3BC', '#2C2838'
+TIE, SHOE, SOLE, BAG, BAG_D = '#D8334A', '#9A5B34', '#D9B48A', '#A86A3A', '#6E4224'
+INK, SHEET, BRUISE, STUBBLE = '#0B0912', '#8FDCF4', '#7E5A86', '#8E8890'
 
 
 # ツヤ。0 = 布、1 に近いほど硬く光る
-GLOSS = {JERSEY: 0.08, SHORTS: 0.1, SKIN: 0.28, SHOE: 0.6, HELMET: 0.85, HELMET_D: 0.6, PADC: 0.65, STRAP: 0.3, WHITE: 0.05, '#0B0912': 0.7}
+GLOSS = {SUIT: 0.1, SUIT_D: 0.12, PANTS: 0.08, SKIN: 0.22, HAIR: 0.35, TIE: 0.3, SHOE: 0.7, SOLE: 0.2, BAG: 0.5, BAG_D: 0.4, WHITE: 0.05, INK: 0.6, SHEET: 0.55,
+         BRUISE: 0.1, '#FFD15C': 0.85, '#F4F6FF': 0.7}
 
 
 def finish_smooth(p, reach, ao=True):
-    """面を滑らかにつなぎ、ほかの面に囲まれた所（つばの下、首まわりなど）を暗くする。reach = 陰が届く距離"""
+    """面を滑らかにつなぎ、ほかの面に囲まれた所（あごの下、首まわりなど）を暗くする。reach = 陰が届く距離"""
     s = reach / 9
     bmesh.ops.remove_doubles(p.bm, verts=p.bm.verts, dist=1e-3 * s)
     bmesh.ops.triangulate(p.bm, faces=p.bm.faces)
@@ -823,145 +837,187 @@ def slim(p, k=LIMB):
     since(p, 0, Matrix.Diagonal((k, k, 1, 1)))
 
 
+def crumple(amount, seed):
+    """布のしわ。lathe の点を、角度と高さで不規則にふくらませる"""
+    def wob(q, j, i):
+        k = 1 + amount * (math.sin(j * 1.9 + i * 2.3 + seed) + 0.6 * math.sin(j * 0.8 - i * 1.7 + seed * 2))
+        return Vector((q.x * k, q.y * k, q.z))
+    return wob
+
+
+def stain(p, faces, color, f):
+    """faces の色を、f(場所) の割合（0〜1）だけ color に寄せる"""
+    c = lin(color)
+    for face in faces:
+        for l in face.loops:
+            k, o = max(0, min(1, f(l.vert.co))), l[p.col]
+            l[p.col] = tuple(o[i] + (c[i] - o[i]) * k for i in range(3)) + (o[3],)
+
+
 def hero_torso():
     p = Part(GLOSS)
-    def wob(q, j, i):
-        return Vector((q.x, q.y * 1.12, q.z))
-    lathe(p, [(0, -5), (5.0, -4.6), (6.3, -1), (6.1, 3.2)], 22, SHORTS, wob=wob)
-    lathe(p, [(6.1, 3.2), (6.55, 3.4), (6.55, 4.8), (6.0, 5)], 22, WHITE, wob=wob)
-    lathe(p, [(6.0, 5), (6.1, 9), (6.9, 15), (7.0, 19.6), (5.6, 23), (3.0, 25.2), (0, 25.4)], 22, JERSEY, wob=wob)
+    wide = lambda q, j, i: Vector((q.x, q.y * 1.12, q.z))
+    lathe(p, [(0, -5), (5.0, -4.6), (6.2, -1), (6.0, 4)], 22, PANTS, wob=wide)
+    lathe(p, [(6.0, 3), (6.0, 9), (6.5, 15), (6.6, 19.6), (5.2, 23), (3.4, 25.2), (0, 25.4)], 22, WHITE, wob=wide)
+    # 前を開けた、よれよれの上着。front(z) は、前の開き（中心からの角度）
+    prof = [(7.5, -5.2), (7.0, -1.5), (6.7, 3), (6.8, 8), (7.3, 14), (7.5, 19), (6.3, 23), (4.3, 25.2)]
+    front = [1.15, 0.95, 0.7, 0.52, 0.5, 0.56, 0.72, 0.95]
+    n = 28
+    def pt(i, j):
+        r, z = prof[i]
+        a = front[i] + (math.tau - 2 * front[i]) * j / n
+        r *= 1 + 0.028 * math.sin(j * 1.7 + i * 2.1) * (1 if 0 < j < n else 0)
+        return (r * math.cos(a), r * math.sin(a) * 1.12, z + (0.7 * math.sin(j * 0.9) if i == 0 else 0))
+    for i in range(len(prof) - 1):
+        for j in range(n):
+            p.face([pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j)], SUIT)
+    for j in (0, n):   # 前の縁と、胸の襟
+        tube(p, [pt(i, j) for i in range(len(prof))], [0.55, 0.55, 0.6, 0.8, 1.35, 1.7, 1.5, 1.0], 6, SUIT_D)
+    tube(p, [(4.6 * math.cos(a), 4.9 * math.sin(a), 24.4) for a in (0.95 + (math.tau - 1.9) * i / 14 for i in range(15))], [1.2] * 15, 8, SUIT_D)
+    p.ball(7.0, 3.1, 7.2, 0.7, BAG_D, sub=1)
+    # はみ出したシャツのすそ
+    mark = len(p.bm.verts)
+    p.slab(-0.4, 0.4, -3.4, 1.2, -6.4, 4.5, WHITE, ch=0.2, bottom=True)
+    since(p, mark, Matrix.Translation((6.9, 0, 0)) @ Matrix.Rotation(0.14, 4, 'X'))
+    # 開いた襟と、緩めて曲がったネクタイの結び目（なびく先はゲーム側で描く）
     for sg in (1, -1):
-        for x in (-1.8, 1.1):
-            tube(p, [(x, sg * 6.7, 5), (x, sg * 6.8, 9), (x, sg * 7.7, 15), (x, sg * 7.8, 19.6)], [0.7] * 4, 6, WHITE)
-    # 首に巻いた汗拭きタオル
-    loop = [(5.1 * math.cos(a), 5.4 * math.sin(a), 22.9 + 0.7 * math.sin(a * 2)) for a in (i * math.tau / 20 for i in range(21))]
-    tube(p, loop, [1.9] * 21, 10, WHITE)
-    tube(p, [(x * 1.36, y * 1.36, z + 0.35) for x, y, z in loop], [0.6] * 21, 6, TOWEL)
-    p.ball(4.5, -3.9, 21.6, 2.1, WHITE, sub=2)
+        tube(p, [(1.6, sg * 4.5, 25.0), (4.4, sg * 3.7, 24.2), (6.3, sg * 2.5, 21.4)], [1.0, 1.2, 0.3], 6, WHITE)
+    loop = [(2.0 + 5.0 * math.cos(a), 5.1 * math.sin(a) - 0.5, 23.0 - 2.4 * math.cos(a)) for a in (i * math.tau / 18 for i in range(19))]
+    tube(p, loop, [0.62] * 19, 6, TIE)
+    p.ball(7.3, -1.2, 19.8, 1.75, TIE, scale=(0.75, 1, 1.15), sub=2)
     return p
 
 
 def hero_head():
-    p = Part({**GLOSS, WHITE: 0.75})
-    ink = '#0B0912'
-    tube(p, [(0, 0, -2), (1, 0, 6)], [3.6, 3.6], 14, SKIN)
-    p.ball(2, 0, 12, 9.4, SKIN, sub=3)
-    p.ball(11.4, 0, 7.6, 1.7, SKIN, k=0.95, sub=2)
-    # 大きすぎる安全ヘルメット
-    mark = len(p.bm.verts)
-    lathe(p, [(8, 13.4), (13.3, 13.8)], 26, HELMET_D)
-    lathe(p, [(13.3, 13.8), (13.9, 14.2), (13.9, 15.6), (13.5, 16)], 26, HELMET_D)
-    lathe(p, [(13.5, 16), (12.9, 19.5), (10.9, 23.6), (7.2, 26.8), (3.4, 28.2), (0, 28.6)], 26, HELMET)
-    n = 14
-    arc = [(-1.05 + 2.1 * i / n) for i in range(n + 1)]
-    q = lambda r, a, z: (r * math.cos(a), r * math.sin(a), z)
-    for a, b in zip(arc, arc[1:]):
-        ra, rb = 18.2 - 3.6 * a * a, 18.2 - 3.6 * b * b
-        p.face([q(13, a, 16.2), q(ra, a, 15), q(rb, b, 15), q(13, b, 16.2)], HELMET, k=1.05)
-        p.face([q(13, b, 14.6), q(rb, b, 13.9), q(ra, a, 13.9), q(13, a, 14.6)], HELMET_D)
-        p.face([q(ra, a, 13.9), q(rb, b, 13.9), q(rb, b, 15), q(ra, a, 15)], HELMET_D, k=1.2)
-    crown = [(13.6 * math.cos(a), 0, 15.6 + 13.1 * math.sin(a)) for a in (0.28 + i * (math.pi - 0.56) / 9 for i in range(10))]
-    tube(p, crown, [1.5] * 10, 8, WHITE)
+    p = Part(GLOSS)
+    tube(p, [(0, 0, -2), (1, 0, 6)], [3.4, 3.4], 14, SKIN)
+    old = set(p.bm.faces)
+    p.ball(2, 0, 12, 9.4, SKIN, sub=4)
+    skull_ = set(p.bm.faces) - old
+    soft_ = lambda v, a, b: max(0, min(1, (v - a) / (b - a)))
+    stain(p, skull_, STUBBLE, lambda c: 0.62 * soft_(c.z, 8.0, 5.6) * soft_(c.x, 1.0, 4.5))   # 無精ひげ
+    stain(p, skull_, BRUISE, lambda c: 0.75 * math.exp(-((abs(c.y) - 3.9) / 2.6) ** 2 - ((c.z - 10.4) / 2.2) ** 2) * soft_(c.x, 7, 9))   # くぼんだ目のまわり
+    p.ball(11.5, 0, 8.7, 1.7, SKIN, scale=(1, 0.95, 0.9), sub=2)
     for sg in (1, -1):
-        for x in (-5.5, 3.5):
-            p.ball(x, sg * 7.6, 23.2, 2.3, HELMET_D, scale=(1.35, 0.8, 0.8), sub=2)
-    since(p, mark, Matrix.Translation((0.6, 0, 1.6)) @ Matrix.Rotation(-0.12, 4, 'Y'))   # 少しあみだにかぶる
-    # ごついゴーグル
+        p.ball(1.6, sg * 9.2, 10.8, 2.3, SKIN, scale=(0.8, 0.5, 1.1), sub=2)
+        # 半分閉じた目と、目の下のたるみ。外側ほど下がる
+        mark = len(p.bm.verts)
+        p.ball(0, 0, 0, 3.3, WHITE, scale=(0.5, 1, 0.95), sub=3)
+        p.ball(1.35, 0, -0.6, 1.35, INK, scale=(0.5, 1, 1), sub=2)
+        p.ball(0.1, 0, 2.1, 3.35, SKIN, scale=(0.53, 1.04, 0.5), sub=3, k=0.72)
+        tube(p, [(1.1, -3.1, 0.75), (1.85, 0, 0.65), (1.1, 3.1, 0.75)], [0.3, 0.5, 0.3], 6, INK)
+        p.ball(0.15, 0, -3.15, 3.1, BRUISE, scale=(0.5, 1, 0.42), sub=2)
+        tube(p, [(0.2, -2.8, 4.0), (0.6, 0, 4.6), (0.2, 2.8, 5.0)][::sg], [0.35, 0.75, 0.5], 6, HAIR)
+        since(p, mark, Matrix.Translation((10.0, sg * 3.7, 11.9)) @ Matrix.Rotation(-sg * 0.2, 4, 'X'))
+    # ボサボサの髪
+    p.ball(-0.4, 0, 13.5, 10.0, HAIR, scale=(1, 1.01, 1), sub=3)
+    for x, y, z, dx, dy, dz, r in [(-2, -2, 22, -5, -2, 5, 2.2), (2, 2, 22.5, 3, 3, 5, 2.0), (-6, 3, 20, -6, 3, 3, 2.3), (-7, -4, 18, -6, -3, 1.5, 2.3), (3, -5, 20.5, 2, -4, 4, 2.0), (-1, 7, 19, -1, 6, 2, 2.1),
+                                   (-9, 1, 14, -5, 0, -2, 2.4), (-6, -7, 13, -3, -4, -2, 2.1), (-6, 7, 13, -3, 4, -2, 2.1), (-3, 1, 23, 1, -1, 7, 1.3)]:
+        tube(p, [(x - dx * 0.35, y - dy * 0.35, z - dz * 0.35), (x + dx * 0.4, y + dy * 0.4, z + dz * 0.55), (x + dx, y + dy, z + dz * 0.8)], [r, r * 0.7, 0], 7, HAIR)
+    for y0, y1, z1, r in [(5.5, 6.8, 16.0, 1.5), (-6.2, -7.4, 17.4, 1.3)]:   # 額に垂れた前髪
+        tube(p, [(4.6, y0 * 0.7, 21.5), (9.0, y0, 19.2), (9.6, y1, z1)], [1.6, r, 0], 7, HAIR)
+    # おでこの冷却シート
     mark = len(p.bm.verts)
-    lathe(p, [(9.3, 9.2), (10.2, 9.6), (10.2, 13), (9.3, 13.4)], 26, ink)
-    since(p, mark, Matrix.Translation((2, 0, 0)))
-    mark = len(p.bm.verts)
-    p.slab(-3.4, 3.4, -8.6, 8.6, 0, 3.6, ink, ch=1.1)
-    p.slab(-2.7, 2.7, -7.7, 7.7, 3.0, 4.3, WHITE, ch=0.7)
-    since(p, mark, Matrix(((0, 0, 1, 9.4), (0, 1, 0, 0), (-1, 0, 0, 11.2), (0, 0, 0, 1))))   # 上向きに作って前へ倒す
-    for sg in (1, -1):
-        p.ball(14.7, sg * 3.6, 10.9, 1.25, ink, scale=(0.5, 1, 1.15), sub=2)
-        tube(p, [(1.5, sg * 9.6, 13), (4.5, sg * 6.4, 5), (6, 0, 2.6)], [0.95] * 3, 4, ink)
+    p.slab(-1.9, 1.9, -4.0, 4.0, -0.5, 0.5, SHEET, ch=0.4, bottom=True)
+    since(p, mark, Matrix.Translation((8.7, -0.6, 18.6)) @ Matrix.Rotation(0.12, 4, 'X') @ Matrix.Rotation(math.pi / 2 - 0.75, 4, 'Y'))
     since(p, 0, Matrix.Scale(HEAD_K, 4))
     return p
 
 
+def hero_glasses():
+    """メガネの枠。原点は頭と同じ。ふだん鼻までずり落ちているのは、ゲーム側で下げている"""
+    p = Part(GLOSS)
+    for sg in (1, -1):
+        tube(p, [(0, sg * 3.9 + 3.5 * math.cos(a), 2.9 * math.sin(a)) for a in (i * math.tau / 18 for i in range(19))], [0.45] * 19, 6, INK)
+        tube(p, [(0, sg * 7.3, 0.6), (-3.2, sg * 9.0, 1.2), (-10.6, sg * 9.7, 1.4)], [0.4] * 3, 5, INK)
+    tube(p, [(0, -0.6, 0.4), (0.3, 0, 0.7), (0, 0.6, 0.4)], [0.45] * 3, 6, INK)
+    since(p, 0, GLASSES)
+    since(p, 0, Matrix.Scale(HEAD_K, 4))
+    return p
+
+
+GLASSES = Matrix.Translation((13.1, 0, 11.7))   # メガネの位置（枠とレンズで共通）
+
+
 def hero_lens():
+    """光るレンズ。パワーアップ中と大鎌の間だけ、目を隠して光る"""
     p = Part({WHITE: 1})   # ツヤ 1 はレンズの印。色はゲーム側
     for sg in (1, -1):
-        y0, y1 = sorted((sg * 0.5, sg * 6.8))
-        p.slab(-2.0, 2.0, y0, y1, 0, 0.9, WHITE, 'glow', ch=0.7)
-    since(p, 0, Matrix(((0, 0, 1, 13.6), (0, 1, 0, 0), (-1, 0, 0, 11.2), (0, 0, 0, 1))))
+        p.ball(0, sg * 3.9, 0, 3.2, WHITE, 'glow', scale=(0.16, 1.03, 0.86), sub=2)
+    since(p, 0, GLASSES)
     since(p, 0, Matrix.Scale(HEAD_K, 4))
     return p
 
 
 def hero_mouth(kind):
-    p, ink, red = Part({'#0B0912': 0.3, '#D8283C': 0.4}), '#0B0912', '#D8283C'
-    if kind == 0:
-        p.ball(9.4, 0, 5.2, 2.4, ink, scale=(0.45, 1, 0.34), sub=2)
-    elif kind == 1:
-        p.ball(9.0, 0, 4.9, 2.6, ink, scale=(0.5, 0.95, 1.05), sub=2)
-        p.ball(9.7, 0, 4.3, 1.7, red, scale=(0.5, 0.95, 0.9), sub=2)
-    else:
-        p.ball(9.0, 0, 5.0, 3.7, ink, scale=(0.42, 1.05, 0.85), sub=2)
-        p.ball(9.8, 0, 4.2, 2.6, red, scale=(0.42, 1.05, 0.7), sub=2)
-        p.slab(9.6, 10.9, -2.6, 2.6, 6.0, 7.2, WHITE, ch=0.2, bottom=True)
+    p, red = Part({INK: 0.3, '#D8283C': 0.4}), '#D8283C'
+    if kind == 0:     # への字
+        tube(p, [(8.7, -2.9, 4.3), (9.5, -1.4, 5.4), (9.8, 0.2, 5.6), (9.4, 1.6, 5.2), (8.8, 2.7, 4.5)], [0.35, 0.6, 0.65, 0.6, 0.35], 6, INK)
+    elif kind == 1:   # 息切れ
+        p.ball(8.8, 0, 4.7, 2.7, INK, scale=(0.5, 0.95, 1.05), sub=2)
+        p.ball(9.5, 0, 3.9, 1.8, red, scale=(0.5, 0.95, 0.8), sub=2)
+    else:             # 力ない笑い
+        tube(p, [(8.6, -3.3, 6.0), (9.4, -1.7, 5.0), (9.7, 0, 4.7), (9.4, 1.7, 5.0), (8.7, 3.0, 5.6)], [0.35, 0.65, 0.75, 0.65, 0.35], 6, INK)
     since(p, 0, Matrix.Scale(HEAD_K, 4))
     return p
 
 
 def hero_arm_up():
     p = Part(GLOSS)
-    lathe(p, [(3.4, -13), (3.6, -7)], 16, SKIN)
-    lathe(p, [(3.4, -7.8), (5.3, -7.8), (5.3, -6.6), (5.2, -6.6)], 16, WHITE)
-    lathe(p, [(5.2, -6.6), (4.9, -1), (3.8, 2.6), (0, 4.2)], 16, JERSEY)
+    lathe(p, [(4.0, -14), (4.7, -11), (4.4, -8), (5.0, -4.5), (5.0, -1), (3.9, 2.6), (0, 4.2)], 16, SUIT, wob=crumple(0.03, 1))
     slim(p)
-    return p
-
-
-def hero_bicep():
-    p = Part(GLOSS)
-    p.ball(0, 0, 0, 1, SKIN, sub=3)
     return p
 
 
 def hero_arm_low():
     p = Part(GLOSS)
-    p.ball(0, 0, 0, 3.5, SKIN, sub=2)
-    lathe(p, [(0, -11.6), (2.5, -11.4), (3.2, -2)], 16, SKIN)
-    lathe(p, [(3.4, -2), (4.2, -1.6), (4.2, 1.6), (3.4, 2)], 16, STRAP)
-    p.ball(-1.9, 0, 0, 4.8, PADC, scale=(0.72, 1, 1.1), sub=2)
+    p.ball(0, 0, 0, 4.4, SUIT, sub=2)
+    lathe(p, [(3.6, -9.6), (4.9, -9.8), (4.5, -7.4), (4.8, -4.6), (4.4, -2), (4.3, 0)], 16, SUIT, wob=crumple(0.035, 4))
+    lathe(p, [(0, -11.4), (3.9, -11.2), (4.0, -9.4)], 14, WHITE)   # シャツの袖口
     slim(p)
-    p.ball(0, 0, -13, 3.3, SKIN, sub=2)   # こぶし
-    p.ball(2.4, -1.2, -11.9, 1.4, SKIN, sub=2)
+    p.ball(0, 0, -13, 3.1, SKIN, sub=2)   # 手
+    p.ball(2.2, -1.2, -11.9, 1.3, SKIN, sub=2)
     return p
 
 
 def hero_leg_up():
     p = Part(GLOSS)
-    lathe(p, [(4.3, -16), (4.5, -9)], 16, SKIN)
-    lathe(p, [(4.5, -10.2), (7, -10.2), (7, -9.2), (6.9, -9.2)], 18, WHITE)
-    lathe(p, [(6.9, -9.2), (6.6, -4), (5.4, 1), (0, 4)], 18, SHORTS)
+    lathe(p, [(5.0, -17), (5.6, -13), (5.5, -9.5), (6.5, -5), (5.6, 1), (0, 4)], 18, PANTS, wob=crumple(0.025, 2))
     slim(p)
     return p
 
 
 def hero_leg_low():
+    """ひざの抜けたズボン。すそがたるんで靴にかぶる"""
     p = Part(GLOSS)
-    p.ball(0, 0, 0, 4.4, SKIN, sub=2)
-    lathe(p, [(0, -17.4), (3.4, -17.2), (3.6, -12), (4.4, -5), (4.6, -2.6), (3.8, -2.4)], 18, WHITE)
-    for z in (-5.4, -7.8):
-        lathe(p, [(4.2, z - 0.6), (4.75, z - 0.5), (4.75, z + 0.5), (4.2, z + 0.6)], 18, SHOE)
-    lathe(p, [(4.4, -1.9), (5.2, -1.5), (5.2, 1.5), (4.4, 1.9)], 18, STRAP)
-    p.ball(2.3, 0, 0.3, 6.0, PADC, scale=(0.74, 1, 1.08), sub=2)
-    p.ball(6.0, -1.8, 2.2, 1.5, WHITE, sub=2)
+    p.ball(0.6, 0, 0, 5.5, PANTS, sub=2)
+    lathe(p, [(0, -14.6), (5.6, -15.4), (6.1, -14.2), (5.2, -12.6), (6.0, -11.0), (5.0, -8.8), (5.4, -5), (5.4, 0)], 18, PANTS, wob=crumple(0.03, 5))
+    lathe(p, [(0, -17.4), (3.2, -17.2), (3.4, -14)], 12, INK)
     slim(p)
     return p
 
 
 def hero_foot():
+    """すり減った革靴"""
     p = Part(GLOSS)
-    p.slab(-5.2, 9.6, -3.9, 3.9, -3.6, -1.9, WHITE, ch=0.5, bottom=True)
-    p.slab(-4.7, 5.5, -3.5, 3.5, -1.9, 2.4, SHOE, ch=1.4)
-    p.ball(5.4, 0, -1.6, 3.8, SHOE, scale=(1.05, 0.92, 0.85), sub=2)
-    p.slab(0.5, 4.6, -1.6, 1.6, 1.4, 2.9, WHITE, ch=0.6)
+    p.slab(-5.2, 9.6, -3.7, 3.7, -3.6, -2.3, SOLE, ch=0.4, bottom=True)
+    p.slab(-4.8, 4.6, -3.3, 3.3, -2.4, 1.8, SHOE, ch=1.3)
+    p.ball(5.0, 0, -1.9, 3.7, SHOE, scale=(1.18, 0.9, 0.74), sub=3)
     since(p, 0, Matrix.Diagonal((0.92, 0.84, 1, 1)))
+    return p
+
+
+def hero_bag():
+    """くたびれた通勤カバン。原点は持ち手（手の中）。持ち帰り仕事の書類がはみ出している"""
+    p = Part(GLOSS)
+    tube(p, [(-3.4, 0, -4.4), (-2.9, 0, -0.8), (0, 0, 0.2), (2.9, 0, -0.8), (3.4, 0, -4.4)], [0.7] * 5, 6, BAG_D)
+    p.slab(-8.6, 8.6, -2.5, 2.5, -15.4, -4.2, BAG, ch=0.9, bottom=True)
+    p.slab(-8.9, 8.9, -2.9, 2.9, -8.6, -3.7, BAG_D, ch=0.7, bottom=True)
+    p.slab(-1.3, 1.3, -3.4, 3.4, -9.8, -7.4, '#FFD15C', ch=0.3, bottom=True)
+    for x, a, h in ((-5.6, -0.22, 3.6), (5.4, 0.3, 4.4)):
+        mark = len(p.bm.verts)
+        p.slab(-2.4, 2.4, -0.5, 0.5, -4, h, '#F4F6FF', ch=0.1)
+        since(p, mark, Matrix.Translation((x, 0.4 if x > 0 else -0.8, -4.2)) @ Matrix.Rotation(a, 4, 'Y'))
     return p
 
 
@@ -1007,24 +1063,24 @@ def build():
         'HurdleA': ha, 'HurdleB': hb,
         'HurdleALow': cut(ha, False), 'HurdleAHigh': cut(ha, True),
         'HurdleBLow': cut(hb, False), 'HurdleBHigh': cut(hb, True),
-        'Ring': ring(), 'Soul': soul(), 'Spark': spark(), 'Board': board(),
+        'Ring': ring(), 'Drink': drink(), 'Spark': spark(), 'Board': board(),
         'Lantern': lantern(), 'LanternFire': lantern_fire(), 'Gate': gate(), 'GatePortal': gate_portal(),
         'ReaperBody': reaper_body(), 'ReaperCloak': reaper_cloak(), 'ReaperScythe': reaper_scythe(),
         'ReaperSeal': reaper_seal(), 'ReaperChain': reaper_chain(),
         'Verge1': verge(1), 'Verge2': verge(2), 'Fence1': fence(False), 'Fence2': fence(True),
         'Cathedral': cathedral(), 'Peaks': peaks(), 'Ruin': ruin(), 'TreeA': tree(4, 0.12), 'TreeB': tree(9, -0.2),
         'Graves': graves(), 'Crypt': crypt(),
-        'HeroTorso': hero_torso(), 'HeroHead': hero_head(), 'HeroLens': hero_lens(),
+        'HeroTorso': hero_torso(), 'HeroHead': hero_head(), 'HeroGlasses': hero_glasses(), 'HeroLens': hero_lens(),
         'HeroMouthA': hero_mouth(0), 'HeroMouthB': hero_mouth(1), 'HeroMouthC': hero_mouth(2),
-        'HeroArmU': hero_arm_up(), 'HeroBicep': hero_bicep(), 'HeroArmL': hero_arm_low(),
-        'HeroLegU': hero_leg_up(), 'HeroLegL': hero_leg_low(), 'HeroFoot': hero_foot(), 'Beam': beam(),
+        'HeroArmU': hero_arm_up(), 'HeroArmL': hero_arm_low(),
+        'HeroLegU': hero_leg_up(), 'HeroLegL': hero_leg_low(), 'HeroFoot': hero_foot(), 'HeroBag': hero_bag(), 'Beam': beam(),
     }
     report = []
     for i, (name, p) in enumerate(parts.items()):
         me = bpy.data.meshes.new(name)
-        smooth = name.startswith('Hero') or name in ('Board', 'Soul')
+        smooth = name.startswith('Hero') or name in ('Board', 'Drink')
         if smooth:
-            finish_smooth(p, 9.0 if name.startswith('Hero') else 0.12, name not in ('HeroBicep', 'HeroLens', 'Soul'))   # 主人公は px、ほかはマスが単位
+            finish_smooth(p, 9.0 if name.startswith('Hero') else 0.12, name != 'HeroLens')   # 主人公は px、ほかはマスが単位
         bmesh.ops.triangulate(p.bm, faces=p.bm.faces)
         p.bm.to_mesh(me)
         if smooth:

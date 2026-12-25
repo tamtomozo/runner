@@ -104,7 +104,7 @@
     const [hx, hy] = way(m.pos), d = G.stage - m.pos, walk = Math.abs(d) > 0.001, bob = walk || calm.matches ? 0 : Math.sin(G.clock * 0.9 + G.stage * 2) * 3;
     oval(COL.shade, hx, hy + 2 * q, 24 * q, 7 * q);
     g.save(); g.translate(hx, hy + bob); g.scale(d < 0 ? -1 : 1, 1);
-    figure(0, 0, walk ? 'run' : 'idle', G.clock * 11, 8, 0, COL.jersey, true, 1.15 * q); g.restore();
+    figure(0, 0, walk ? 'run' : 'idle', G.clock * 11, 8, 0, COL.suit, true, 1.15 * q); g.restore();
     // 操作の図
     if (!G.touch) { const y = V.H - 40, x = V.W / 2; if (G.open) { keycap(x - 170, y, 40); arrow(x - 170, y, Math.PI); keycap(x - 118, y, 40); arrow(x - 118, y, 0); } jumpKey(x + (G.open ? 20 : 0), y, Math.floor(G.clock * 2) % 2 === 0); }
     RUN.drawSpeaker();

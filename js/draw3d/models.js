@@ -23,8 +23,8 @@
   }
 
   // ---- 主人公とゴーストの体。部品を1つのメッシュにまとめ、1回で描く ----
-  const PAIRS = ['ArmU', 'Bicep', 'ArmL', 'LegU', 'LegL', 'Foot'], bodyGeo = {};   // 左右で2つずつ使う部品
-  const HERO = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'MouthA', 'MouthB', 'MouthC', 'Lens'], GHOST = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'Lens'];
+  const PAIRS = ['ArmU', 'ArmL', 'LegU', 'LegL', 'Foot'], bodyGeo = {};   // 左右で2つずつ使う部品
+  const HERO = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'MouthA', 'MouthB', 'MouthC', 'Glasses', 'Lens', 'Bag'], GHOST = ['Torso', 'Head', ...PAIRS, ...PAIRS, 'Bag'];
   function mergeBody(parts) {
     const geo = new T.BufferGeometry(), src = parts.map(p => bodyGeo[p]), total = src.reduce((n, g) => n + g.attributes.position.count, 0), index = [];
     const out = { position: new Float32Array(total * 3), normal: new Float32Array(total * 3), color: new Float32Array(total * 4), bone: new Float32Array(total) };

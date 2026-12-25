@@ -30,7 +30,7 @@ window.STAGE3D = {
   const heroRim = { value: new T.Color() }, heroLens = { value: new T.Color() }, heroScale = { value: new T.Vector3(1, 1, 1) }, ghostC = { value: new T.Color() }, soulOn = { value: 0 };
   V.winA = NaN; V.winB = NaN;
   const C3 = h => new T.Color(h);
-  const SOUL = C3('#5EF2E8'), BLOOD = C3('#E0243C'), PAD = C3('#C77BFF'), GOLD = C3('#FFD15C'), LENS = C3('#8BE8FF');
+  const SOUL = C3('#5EF2E8'), BLOOD = C3('#E0243C'), PAD = C3('#C77BFF'), GOLD = C3('#FFD15C');
   // 使い方: clear で空にし、put で並べ、flush で GPU へ送る（使う分だけ）
   const clear = names => { for (const n of names) kits[n].n = 0; };
   const send = (b, len) => { b.clearUpdateRanges(); b.addUpdateRange(0, len); b.needsUpdate = true; };
@@ -62,6 +62,6 @@ window.STAGE3D = {
 
   Object.assign(S3, {
     time, mistC, portalC, heroRim, heroLens, heroScale, ghostC, soulOn, layerOf, kits, rigs, C3, clear, flush, put, M2, col, at, pushed, rnd, HORIZON, LAYERS,
-    M, SOUL, BLOOD, PAD, M3, disc, tint, pulse, LENS, GOLD, flat,
+    M, SOUL, BLOOD, PAD, M3, disc, tint, pulse, GOLD, flat,
   });
 })(window.STAGE3D);

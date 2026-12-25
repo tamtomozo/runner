@@ -13,13 +13,13 @@
     countT: 0, countNum: 0, goFlash: 0,
     paused: false, press: false, result: null,
     rec: null,           // 走りの記録（ゴーストになる）
-    splits: [],          // 各駅を通ったときに使っていた時間（timer）
+    splits: [],          // 各駅を通ったときに使っていた時間
     split: null,         // 駅で出す自己ベストとの差 { d: 残り時間の差（多ければ +）, t: 出してからの時間 }
     gains: null,         // 結果で出す区間ごとの差。比べる自己ベストがなければ null
     // 見た目
-    cam: 0, lead: 0, vivid: 0, shake: 0, freezeFlash: 0, phase: 0,   // vivid: 速いほど 1 に近づき、景色が赤くなる
+    cam: 0, lead: 0, vivid: 0, shake: 0, drinkFlash: 0, phase: 0,   // vivid: 速いほど 1 に近づき、景色が赤くなる
     winT: 0, winBurst: false,
-    loose: null, parts: [], hops: [], slashes: [], scarf: [],        // 失った骨ボード、火花、波紋、斬撃、首のタオル
+    loose: null, parts: [], hops: [], slashes: [], tie: [],          // 失った骨ボード、火花、波紋、斬撃、ネクタイ
     // 主人公の予備動作・切り替わり動作（物理入力は遅らせず、短くキレのある補間と伸縮で表現）
     act: { type: '', t: 0, dur: 0 }, anim: null, zMove: 0, wasBrake: false,
     out: null,           // 時間切れで体から抜けた魂 { x, z, t: 抜けてからの実時間 }
@@ -32,7 +32,7 @@
 
   function resetAnim() {
     G.act = { type: '', t: 0, dur: 0 }; G.zMove = 0; G.wasBrake = false;
-    G.anim = { init: false, lean: 0.08, hipY: 30, legs: [[0, 0], [0, 0]], arms: [[0, 0], [0, 0]], sx: 1, sy: 1, zTilt: 0 };
+    G.anim = { init: false, lean: 0.08, nod: 0, hipY: 30, legs: [[0, 0], [0, 0]], arms: [[0, 0], [0, 0]], sx: 1, sy: 1, zTilt: 0 };
   }
   function triggerAct(type, dur) { G.act.type = type; G.act.t = 0; G.act.dur = dur; }
   function dust(n, col) {
@@ -44,8 +44,8 @@
     G.mode = 'ready'; G.s = newState(); G.rec = []; G.tick = 0; G.endT = 0;
     G.countT = 0; G.countNum = 0; G.goFlash = 0; G.winT = 0; G.winBurst = false;
     G.splits = []; G.split = null; G.gains = null;
-    G.press = false; G.result = null; G.loose = null; G.parts = []; G.hops = []; G.slashes = []; G.scarf = [];
-    G.lead = 0; G.out = null; G.map = null; G.shake = 0; G.freezeFlash = 0; resetAnim(); G.cam = camTarget();
+    G.press = false; G.result = null; G.loose = null; G.parts = []; G.hops = []; G.slashes = []; G.tie = [];
+    G.lead = 0; G.out = null; G.map = null; G.shake = 0; G.drinkFlash = 0; resetAnim(); G.cam = camTarget();
   }
   // ---- マップ。閉じているステージは選べない ----
   function openMap() { reset(); G.mode = 'map'; G.map = { pos: G.stage, show: G.fresh ? 0 : null }; G.veil = 1; }
@@ -58,15 +58,15 @@
   // ゴースト再生用の経過時間
   const raceT = () => (G.mode === 'ready' || G.mode === 'count') ? 0 : G.mode === 'goal' ? G.result.time + G.endT : G.s.t;
   // 残り時間（ゲーム内の秒）。ゴール後は、そのときの残り
-  const remTime = () => G.mode === 'fail' ? 0 : Math.max(0, G.mode === 'goal' ? G.result.rem : course.limit - G.s.timer);
-  const isFrozen = () => G.mode === 'run' && G.s.freeze > 0;   // 魂を取って、残り時間が止まっている
+  const remTime = () => G.mode === 'fail' ? 0 : Math.max(0, G.mode === 'goal' ? G.result.rem : course.limit - G.s.t);
+  const isPowered = () => G.mode === 'run' && G.s.power > 0;   // ドリンクでパワーアップしている
   // 大きく出す残りの秒（5〜1）。出さないときは 0
   const lastSecs = () => { const n = Math.ceil(remTime() / C.PACE - 1e-9); return G.mode === 'run' && n <= 5 ? n : 0; };
   // 駅を通ったとき: 使った時間を控え、自己ベストの同じ駅との差を出す
   function passStation() {
-    G.splits.push(G.s.timer);
+    G.splits.push(G.s.t);
     const b = G.best && G.best.splits;
-    if (b) G.split = { d: b[G.splits.length - 1] - G.s.timer, t: 0 };
+    if (b) G.split = { d: b[G.splits.length - 1] - G.s.t, t: 0 };
   }
   // 走り終えた区間ごとの、自己ベストとの差。ends: 駅（とゴール）を通ったときに使っていた時間
   function segmentGains(ends) {
@@ -99,5 +99,5 @@
     for (let k = 0; k < n; k++) G.parts.push({ x: G.s.x, y: G.s.y + 0.5, z: G.s.z, vx: G.s.vx * 0.5 + (Math.random() - 0.5) * 10, vy: Math.random() * 9, t: 0.6, c });
   }
 
-  Object.assign(RUN, { raceT, reset, openMap, pick, endShow, depart, triggerAct, dust, finish, fail, passStation, burst, isFrozen, remTime, lastSecs });
+  Object.assign(RUN, { raceT, reset, openMap, pick, endShow, depart, triggerAct, dust, finish, fail, passStation, burst, isPowered, remTime, lastSecs });
 })(window.RUN);

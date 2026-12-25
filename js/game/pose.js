@@ -43,7 +43,7 @@
     return h;
   }
 
-  // ---- 主人公：かっこ悪い完全防備の脱出者（ヘルメット・ひざ/ひじサポーター・ゴーグル） ----
+  // ---- 主人公：疲れたサラリーマン。ふだんは猫背でよろよろ走り、ドリンクの間（opts.power）だけ背筋が伸びる ----
   // pose: run air glide skate stun fall idle set win lose。ph は走りの位相（stun のときは転倒の進み具合 0〜1）
   // 姿勢の計算（手足の角度・傾き・腰の高さ・伸縮）。js/draw2d/figure.js と js/draw3d/hero.js が同じものを使う
   function bodyPose(pose, ph, speed, vy, opts) {
@@ -51,25 +51,33 @@
     const wt = opts.winT === undefined ? 1 : opts.winT;
 
     const u = clamp(speed / 10, 0, 1.5);
-    let lean = 0.08 + 0.16 * u, hipY = 30, jumpOff = 0, skateC = -1, flexF = 0, spin = 0, hop = 0, splay = 0, legs, arms;
+    let lean = 0.08 + 0.16 * u, hipY = 30, jumpOff = 0, skateC = -1, cheer = 0, nod = 0, sway = 0, spin = 0, hop = 0, splay = 0, legs, arms;
     const sw = 0.38 + 0.55 * Math.min(u, 1.1);
     const leg = q => { const a = Math.sin(q) * sw + 0.08; return [a, a - 0.32 - Math.max(0, Math.cos(q)) * 1.45 * Math.min(1, u + 0.2)]; };
-    // かっこ悪いドタバタ腕振り（肘を曲げてバタバタ走る）
-    const arm = q => { const a = -Math.sin(q) * sw * 1.05; return [a, a + 1.75]; };
 
     if (pose === 'run') {
-      legs = [leg(ph), leg(ph + Math.PI)];
-      arms = [arm(ph), arm(ph + Math.PI)];
-      hipY += Math.abs(Math.cos(ph)) * 3.5;
+      if (opts.power) {   // 全力疾走: 胸を張り、ひじを曲げて大きく振る
+        const arm = q => { const a = -Math.sin(q) * sw * 1.4; return [a, a + 1.9]; };
+        legs = [leg(ph), leg(ph + Math.PI)].map(([a, b]) => [a * 1.2 + 0.08, b * 1.1]);
+        arms = [arm(ph), arm(ph + Math.PI)];
+        hipY += Math.abs(Math.cos(ph)) * 4.5; nod = -0.12;
+      } else {   // 猫背で頭を垂れ、腕をだらりと下げて、足を引きずる
+        const arm = q => { const a = -Math.sin(q) * sw * 0.6 + 0.3; return [a, a + 0.42 - 0.3 * Math.sin(q - 0.7)]; };
+        const drag = q => { const [a, b] = leg(q); return [a * 0.72 + 0.1, lerp(b, a - 0.4, 0.45)]; };
+        legs = [drag(ph), drag(ph + Math.PI)];
+        arms = [arm(ph), arm(ph + Math.PI)];
+        lean += 0.26; hipY += Math.abs(Math.cos(ph)) * 2 - 2.5;
+        nod = 0.2 + 0.12 * Math.sin(ph * 2 - 0.8); sway = 0.07 * Math.sin(ph * 0.5);
+      }
       if (swing > 0) {
-        // 帯電突破時の必死なドタバタ腕振り回し（プロテクタータックル）
+        // 帯電突破時の、カバンを振り回す体当たり
         const fl = (1 - clamp(swing / C.SWING_DUR, 0, 1)) * Math.PI * 3;
         arms = [[fl, fl + 0.4], [-fl + 1.4, -fl + 1.8]];
       }
     } else if (pose === 'stun') {
       ({ lean, legs, arms, spin, hop, splay } = tumble(ph));
     } else if (pose === 'glide') {
-      // 必死に両腕をバタバタさせて空中で踏ん張るかっこ悪い滑空
+      // 必死に両腕をバタバタさせて空中で踏ん張る滑空
       const flap = Math.sin(G.clock * 24) * 0.65;
       legs = [[-0.25 + flap * 0.2, -1.1], [0.25 - flap * 0.2, -0.7]];
       arms = [[1.65 + flap, 2.0 + flap * 1.2], [-1.65 - flap, -2.0 - flap * 1.2]];
@@ -80,7 +88,7 @@
       const d = clamp((-vy + 3) / 6, 0, 1);
       legs = [[lerp(0.95, 0.7 + fl, d), lerp(-0.55, -0.2, d)], [lerp(-0.45, -0.5 - fl, d), lerp(-1.35, -1.05, d)]];
       arms = [[lerp(2.25, 1.85 + fl, d), lerp(2.65, 2.35, d)], [lerp(-1.95, -1.75 - fl, d), lerp(-2.35, -2.15, d)]];
-      lean = lerp(0.14, 0.04, d);
+      lean = lerp(0.14, 0.04, d); nod = opts.power ? 0 : 0.12;
     } else if (pose === 'brake') {
       // ゴール・時間切れ直後の急ブレーキ踏ん張り（次ポーズへの切り替わり）
       legs = [[0.78, 0.45], [-0.45, -0.75]];
@@ -106,27 +114,22 @@
       lean = lerp(0.10, 0.38, c);
       hipY = 31.0 - 9.0 * c + Math.sin(c * Math.PI) * 1.5;
     } else if (pose === 'win') {
-      // ゴール後：かっこ悪く上腕二頭筋をアピール！（ダブルバイセップスでギュッギュッと力こぶ自慢＆プルプル震える）
-      const wEff = Math.max(0, wt - 0.09);
-      const f = ghost ? 0.8 : Math.pow((1 - Math.cos(wEff * 5.2)) * 0.5, 1.4);   // 0=緩め、1=全力ギュッ！
-      flexF = f;
-      const trem = ghost ? 0 : Math.sin(G.clock * 48) * 0.048 * f;
-      // ださく仁王立ち＆腰を少し落として胸を反らす
-      legs = [[0.46 + f * 0.06, 0.24], [-0.46 - f * 0.06, -0.24]];
-      // 両肘を左右に張り、前腕を頭側へギュッと曲げるダブルバイセップス！
-      arms = [
-        [1.62 + f * 0.22 + trem, -2.42 - f * 0.42 + trem],
-        [-1.62 - f * 0.22 - trem, 2.42 + f * 0.42 - trem],
-      ];
-      lean = -0.14 - f * 0.14;
-      hipY = 29.5 - f * 2.0;
+      // ゴール後：ひざに手をついて息を切らし、ときどき力なく片手を突き上げる
+      const c = Math.max(0, wt - 0.09) % 4.2, up = ghost ? 0 : ease(c, 1.9, 2.25) - ease(c, 3.5, 4.0);
+      const pant = Math.sin(G.clock * 9) * (1 - up);
+      cheer = up;
+      legs = [[lerp(0.55, 0.3, up), lerp(-0.4, -0.05, up)], [lerp(0.2, -0.2, up), lerp(-0.7, -0.3, up)]];
+      arms = [[lerp(0.5, 2.75 + Math.sin(G.clock * 30) * 0.05, up), lerp(0.1, 3.0, up)], [lerp(0.42, 0.2, up), lerp(0.05, 0.3, up)]];
+      lean = lerp(0.82 + pant * 0.07, 0.12, up); nod = lerp(0.1 + pant * 0.06, 0.1, up);
+      hipY = lerp(27, 30, up);
     } else if (pose === 'lose') {
       legs = [[0.32, -0.2], [-0.08, -0.3]];
       arms = [[0.45, 0.15], [0.3, 0.08]];
       lean = 0.65; hipY = 29;
     } else if (pose === 'set') {
-      // 3, 2, 1 スタンディングスタート！（直立寄りでぎこちなく構えてプルプル震える）
+      // 3, 2, 1 スタンディングスタート（うつむいたまま、だるそうに構えて震える）
       const pulse = Math.sin(G.clock * 28) * (G.countNum === 1 ? 0.035 : 0.015);
+      nod = G.countNum >= 3 ? 0.4 : G.countNum === 2 ? 0.25 : 0.05;
       if (G.countNum >= 3) {
         legs = [[0.38, 0.18], [-0.26, -0.38]];
         arms = [[0.45, 1.55], [-0.45, 0.65]];
@@ -141,36 +144,25 @@
         lean = 0.34 + pulse; hipY = 28.5;
       }
     } else if (pose === 'idle') {
-      // スタート前のぎこちないラジオ体操風・準備体操アニメ（4種目ループ）
-      const cyc = G.clock % 7.6;
-      if (cyc < 2.2) {
-        const q = (1 - Math.cos(cyc / 2.2 * Math.PI * 4)) * 0.5;
-        legs = [[0.34 + q * 0.68, -0.1 - q * 0.9], [-0.28 - q * 0.5, -0.1 - q * 0.82]];
-        arms = [[0.45 + q * 0.5, 0.85 + q * 0.15], [-0.35 - q * 0.2, 0.25]];
-        lean = 0.14 + q * 0.36;
-        hipY = 30.5 - q * 9;
-      } else if (cyc < 4.4) {
-        const t = (cyc - 2.2) / 2.2, a = t * Math.PI * 4;
-        const stretch = Math.sin(t * Math.PI * 2);
-        legs = [[0.3, 0.16], [-0.3, -0.16]];
-        arms = [[a, a + 0.3], [-a + 1.0, -a + 1.3]];
-        lean = 0.04 + stretch * 0.32;
-        hipY = 31;
-      } else if (cyc < 6.2) {
-        const t = (cyc - 4.4) / 1.8;
-        const b = Math.abs(Math.sin(t * Math.PI * 3));
-        legs = [[0.88 + b * 0.14, -0.16 - b * 0.22], [-0.68 - b * 0.1, -0.78 - b * 0.08]];
-        arms = [[0.5 + b * 0.18, 0.9], [-0.25, 0.45]];
-        lean = 0.42 + b * 0.18;
-        hipY = 25.5 - b * 2.8;
-      } else {
-        const t = (cyc - 6.2) / 1.4;
-        const b = Math.abs(Math.sin(t * Math.PI * 3));
-        jumpOff = b * 13;
-        legs = [[0.28 + b * 0.24, -0.12 - b * 0.32], [-0.24 - b * 0.2, -0.22 - b * 0.32]];
-        arms = [[0.75 + Math.sin(t * 26) * 0.45, 1.7 + Math.cos(t * 26) * 0.35], [-0.75 - Math.sin(t * 26) * 0.45, -1.5]];
-        lean = 0.06;
-        hipY = 30.5;
+      // スタート前：疲れ切った待ち方を繰り返す。ため息 → ひざに手をついて息切れ → 立ったまま居眠りして、はっと起きる
+      const cyc = G.clock % 9.6;
+      if (cyc < 3.6) {   // 肩を落とし、大きなため息
+        const q = (1 - Math.cos(cyc / 3.6 * Math.PI * 4)) * 0.5, sw2 = Math.sin(G.clock * 1.7) * 0.06;
+        legs = [[0.2, -0.02], [-0.08, -0.22]];
+        arms = [[0.34 + sw2, 0.3 + sw2], [0.26 - sw2, 0.24 - sw2]];
+        lean = 0.42 - q * 0.2; nod = 0.42 - q * 0.3; hipY = 29.5 + q;
+      } else if (cyc < 6) {   // ひざに手をついて息切れ
+        const b = Math.sin(G.clock * 8);
+        legs = [[0.55, -0.4], [0.2, -0.7]];
+        arms = [[0.5, 0.1], [0.42, 0.05]];
+        lean = 0.84 + b * 0.06; nod = 0.12 + b * 0.05; hipY = 27;
+      } else {   // 居眠り
+        const t = cyc - 6, k = ease(t, 0.3, 2.7), jerk = ease(t, 2.75, 2.85) - ease(t, 3.1, 3.6);
+        legs = [[0.16, 0], [-0.1, -0.2]];
+        arms = [[0.12 + k * 0.35 + jerk * 0.7, 0.15 + k * 0.3 + jerk * 1.3], [0.08 + k * 0.3 - jerk * 0.8, 0.12 + k * 0.28]];
+        const down = k * (1 - ease(t, 2.75, 2.85));
+        lean = 0.14 + down * 0.42 - jerk * 0.2; nod = 0.12 + down * 0.6 - jerk * 0.3; sway = Math.sin(t * 2.2) * 0.05 * k; hipY = 30;
+        jumpOff = jerk * 3;
       }
     } else {
       legs = [[1.5, 0], [0.7, -0.9]];
@@ -187,6 +179,7 @@
       const rate = !G.anim.init || rdt <= 0 ? 1 : (1 - Math.exp(-rdt * 32));
       G.anim.init = true;
       G.anim.lean = lerp(G.anim.lean, lean, rate);
+      G.anim.nod = lerp(G.anim.nod, nod, rate); nod = G.anim.nod;
       G.anim.hipY = lerp(G.anim.hipY, hipY, rate);
       for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) {
         G.anim.legs[k][j] = lerp(G.anim.legs[k][j], legs[k][j], rate);
@@ -196,18 +189,13 @@
       lean = G.anim.lean; hipY = G.anim.hipY;
       legs = [[G.anim.legs[0][0], G.anim.legs[0][1]], [G.anim.legs[1][0], G.anim.legs[1][1]]];
       arms = [[G.anim.arms[0][0], G.anim.arms[0][1]], [G.anim.arms[1][0], G.anim.arms[1][1]]];
-      bank = G.anim.zTilt * 0.08;
+      bank = G.anim.zTilt * 0.08 + sway;
 
       // スケボー上の膝クッションに連動する弾力スカッシュ＆ストレッチ（60%振幅）
       if (skateC >= 0) {
         const k = skateC - 0.5;
         scX = 1 + k * 0.13;
         scY = 1 - k * 0.12;
-      }
-      // ゴール後の上腕二頭筋アピール：力むたびに横へムキッと膨らむ
-      if (pose === 'win' && !G.act.type) {
-        scX = 1 + flexF * 0.09;
-        scY = 1 - flexF * 0.06;
       }
 
       // 各アクションの短い予備動作（沈み・溜め）＆切り替わり伸縮（スカッシュ＆ストレッチ）
@@ -304,7 +292,7 @@
       hipY = tumbleHip(lean, legs, arms, spin) + hop;
       if (opts.heroAnim && G.anim) G.anim.hipY = hipY;   // 走り出しは、起き上がった高さから続ける
     }
-    return { lean, hipY, legs, arms, jumpOff, flexF, skateC, spin, hop, splay, scX, scY, visY, bank, tilt: opts.heroAnim && G.anim ? G.anim.zTilt : 0 };
+    return { lean, hipY, legs, arms, jumpOff, cheer, nod, skateC, spin, hop, splay, scX, scY, visY, bank, tilt: opts.heroAnim && G.anim ? G.anim.zTilt : 0 };
   }
 
   Object.assign(RUN, { bodyPose, SLAM });

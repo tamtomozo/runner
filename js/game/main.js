@@ -4,7 +4,7 @@
   const { C, course, cell, rowOf } = SIM;
   const G = RUN.G, V = RUN.V, {
     D, SH, S, clamp, lerp, calm, S3, rise, cv, in3d, camTarget, Y, g, pen, resize, ghostAt, openMap, raceT,
-    remTime, isFrozen, pollPad, update, drawSky, drawBand,
+    remTime, isPowered, pollPad, update, drawSky, drawBand,
     drawEffects, armed, drawTrack, drawUI, drawWorld, COL, scene3d, heroMarks,
   } = RUN;
 
@@ -28,7 +28,7 @@
     }
     V.oy = 0; V.oy = G.s.fall ? 0 : Math.max(0, 106 - Y(G.s.z, G.s.y));
     G.shake = Math.max(0, G.shake - dt * 4);
-    G.freezeFlash = Math.max(0, G.freezeFlash - dt * 2.5);
+    G.drinkFlash = Math.max(0, G.drinkFlash - dt * 2.5);
     G.goFlash = Math.max(0, G.goFlash - dt / C.PACE);
     if (G.split && (G.split.t += dt / C.PACE) > RUN.SPLIT_SHOW) G.split = null;
     G.phase += v * dt * 1.55;
@@ -73,9 +73,9 @@
     get state() {
       return {
         mode: G.mode, stage: G.stage, open: G.open, count: G.countNum, winT: G.winT, paused: G.paused, touch: G.touch, ghostOn: G.ghostOn, menu: G.menu, armed: !!armed(), hasGhost: !!(G.best && G.best.rec), ghostTime: G.best && G.best.ghost,
-        x: G.s.x, y: G.s.y, z: G.s.z, vx: G.s.vx, t: G.s.t, timer: G.s.timer, rem: remTime(), freeze: G.s.freeze, frozen: isFrozen(),
-        souls: G.s.souls.length, board: G.s.board, glide: G.s.glide, glideT: G.s.glideT, reap: G.s.reap, swing: G.s.swing,
-        sliced: G.s.sliced.length, out: G.out, go: G.go, map: G.map, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
+        x: G.s.x, y: G.s.y, z: G.s.z, vx: G.s.vx, t: G.s.t, rem: remTime(), power: G.s.power, powered: isPowered(),
+        drinks: G.s.drinks.length, board: G.s.board, glide: G.s.glide, glideT: G.s.glideT, reap: G.s.reap, swing: G.s.swing,
+        sliced: G.s.sliced.length, smashed: G.s.smashed.length, out: G.out, go: G.go, map: G.map, floor: cell(Math.floor(G.s.x), rowOf(G.s.z)), best: G.best && G.best.rem, result: G.result, clock: raceT(),
         ghost: ghostAt()
       };
     },

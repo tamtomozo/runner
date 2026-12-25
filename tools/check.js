@@ -1,6 +1,7 @@
 // ステージの検証: node tools/check.js（ステージを1つだけ見るなら node tools/check.js 2）
-// 「押しっぱなし」「普通（小技なし・転倒なし）」「着地加速なし」「ほぼ最速」と、普通・ほぼ最速で魂も狙ったときの完走タイム（実際の秒）を出す
-// 記録は残り時間（rem）なので、魂の置き場所を変えたら「+ souls」の行を見る。normal + souls が near best（魂なし）に勝つなら、魂が得すぎる
+// 「押しっぱなし」「普通（小技なし・転倒なし）」「着地加速なし」「ほぼ最速」と、普通・ほぼ最速でドリンクも狙ったときの完走タイム（実際の秒）を出す
+// ドリンクの置き場所を変えたら「+ drinks」の行を見る。どちらの走りでも、取ったほうが少し速いのがよい。normal + drinks が near best（ドリンクなし）に勝つなら、得すぎる
+// 「drink at」の行は、取ってから走れる範囲に、なぎ倒せるハードルが何個あるか（手前の行から順）。どこかの行に1個はあるようにする
 // rem が負なら時間切れ。normal が間に合うことを確かめる
 const S = require('../js/sim.js');
 const { C, course, stages } = S;
@@ -15,12 +16,12 @@ function hold() {
   return { time: s.finish, rem: s.finishRem, ev: n };
 }
 
-function beam(width, ban = [], want = 0) {   // ban: 起こしてはいけない出来事  want: 魂1個を何タイル先にいるのと同じとみなすか（0 なら時間だけ）
-  const val = q => q.s.x + q.s.vx * 0.3 + q.s.souls.length * want;
+function beam(width, ban = [], want = 0) {   // ban: 起こしてはいけない出来事  want: ドリンク1本を何タイル先にいるのと同じとみなすか（0 なら時間だけ）
+  const val = q => q.s.x + q.s.vx * 0.3 + q.s.drinks.length * want;
   const acts = [];
   for (const dz of [0, 1, -1]) for (const j of [0, 1]) acts.push({ dz, j });
   let front = [{ s: S.newState(), j: 0, p: null, a: null }];
-  let best = null, more = want ? 60 : 0;   // 魂も狙うときは、遅れてゴールする走りのほうが記録がよいことがあるので、最初のゴールから5秒ぶん待つ
+  let best = null;
   for (let n = 0; n < 2000; n++) {
     const next = new Map();
     for (const node of front) { const from = node.s; node.s = null; for (const a of acts) {   // 使い終わった状態は捨てる（メモリの節約）。道筋は p と a でたどる
@@ -33,14 +34,14 @@ function beam(width, ban = [], want = 0) {   // ban: 起こしてはいけない
       }
       if (bad) continue;
       const nn = { s, j: a.j, p: node, a };
-      if (s.finish) { if (!best || (want ? s.finishRem > best.s.finishRem : s.finish < best.s.finish)) best = nn; continue; }
-      const key = [Math.round(s.x * 4), Math.round(s.z * 2), Math.round(s.y * 3), Math.round(s.vx), s.vy > 0, a.j, s.board, want ? s.souls.join('/') : ''].join();
+      if (s.finish) { if (!best || s.finish < best.s.finish) best = nn; continue; }
+      const key = [Math.round(s.x * 4), Math.round(s.z * 2), Math.round(s.y * 3), Math.round(s.vx), s.vy > 0, a.j, s.board, want ? s.drinks.join('/') : '', Math.ceil(s.power * 2)].join();
       const o = next.get(key);
       if (!o || o.s.x < s.x) next.set(key, nn);
     } }
-    if (best && (!more-- || !next.size)) {
+    if (best) {
       const path = []; for (let q = best; q.p; q = q.p) path.unshift(q.a);
-      return { time: best.s.finish, rem: best.s.finishRem, hits: best.s.hit.length, sliced: best.s.sliced.length, souls: best.s.souls.length, boards: best.s.got.length, path };
+      return { time: best.s.finish, rem: best.s.finishRem, hits: best.s.hit.length, sliced: best.s.sliced.length, smashed: best.s.smashed.length, drinks: best.s.drinks.length, boards: best.s.got.length, path };
     }
     // 速い順に残す。速い列が行き止まりでも途切れないように、どの列も少しは残す
     const rank = [0, 0, 0, 0];
@@ -54,7 +55,7 @@ const { Worker, isMainThread, parentPort, workerData } = require('worker_threads
 if (!isMainThread && workerData && workerData.check) {
   S.setStage(workerData.stage);
   const r = beam(150, workerData.ban, workerData.want);
-  parentPort.postMessage(r && { time: r.time, rem: r.rem, hits: r.hits, sliced: r.sliced, souls: r.souls, boards: r.boards });
+  parentPort.postMessage(r && { time: r.time, rem: r.rem, hits: r.hits, sliced: r.sliced, smashed: r.smashed, drinks: r.drinks, boards: r.boards });
 } else if (require.main === module) {
   const only = process.argv[2] && +process.argv[2] - 1, list = stages.map((q, n) => n).filter(n => only === undefined || n === only);
   // その記号がある最初のステージに切り替えて、列を返す（row を省けば、どの行でもよい）
@@ -119,27 +120,30 @@ if (!isMainThread && workerData && workerData.check) {
     while (!ev.includes('pad') && s.x < col + 2) S.step(s, { dx: 1, dz: 0, jump: false, press: false }, ev);
     console.log('jump pad at', col, ev.join(','), 'vx', s.vx.toFixed(1), 'vy', s.vy.toFixed(1));
   }
-  // 魂の取得: 残り時間が一時停止するか
+  // ドリンク: 最高速が上がり、ハードルをなぎ倒しても遅くならず、決めた長さで切れるか
   {
-    const [col] = seek('o', 2);
-    const s = Object.assign(S.newState(), { x: col - 0.5, z: 2.5, vx: C.RUN });
-    const ev = [];
-    while (s.souls.length === 0 && s.x < col + 2) S.step(s, { dx: 1, dz: 0, jump: false, press: false }, ev);
-    const t0 = s.timer, x0 = s.x;
-    for (let k = 0; k < 120; k++) S.step(s, { dx: 1, dz: 0, jump: false, press: false }, []);
-    console.log('soul freeze at', col, ev.join(','), 'timerDelta', (s.timer - t0).toFixed(3), 'heroMoved', (s.x - x0).toFixed(2), 'freezeLeft', (s.freeze / C.PACE).toFixed(2) + 's');
+    const [col, r] = seek('H', 3);
+    const s = Object.assign(S.newState(), { x: col - 6, z: r + 0.5, vx: C.RUN, power: C.POWER_DUR, drinks: Array.from({ length: course.length * 4 }, (q, id) => id) }), ev = [];   // コース上のドリンクは取得済みにして、1本分だけを見る
+    let top = 0; while (s.power > 0) { S.step(s, { dx: 1, dz: 0, jump: false, press: false }, ev); top = Math.max(top, s.vx); if (s.x < col + 1 && ev.includes('hit')) throw new Error('hit while powered'); }
+    console.log('drink power from', col - 6, ev.join(','), 'top speed', top.toFixed(1), 'lasted', (s.t / C.PACE).toFixed(2) + 's', 'distance', (s.x - col + 6).toFixed(0));
+  }
+  for (const n of list) {
+    S.setStage(n);
+    const reach = Math.round(C.POWER_DUR * C.POWER_RUN * 0.8);   // 加速や回り道の分を差し引く
+    for (let c = 0; c < course.length; c++) for (let r = 0; r < 4; r++) if (S.cell(c, r) === 'o')
+      console.log('stage', n + 1, 'drink at', c, 'row', r, 'hurdles within', reach, 'tiles', course.rows.map(q => q.slice(c + 1, c + 1 + reach).split('H').length - 1).join(' '));
   }
   for (const n of list) {
     S.setStage(n); const h = hold();
     console.log('stage', n + 1, 'length', course.length, 'stations', course.stations.join(' '), 'limit', (course.limit / C.PACE).toFixed(2), '| hold right', (h.time / C.PACE).toFixed(2) + 's rem', (h.rem / C.PACE).toFixed(2), JSON.stringify(h.ev));
   }
   const plain = ['hop', 'boost', 'board', 'glide', 'hit', 'fall'];
-  const jobs = list.flatMap(n => [['normal           ', [...plain, 'soul']], ['normal + souls   ', plain, 25], ['no hop           ', ['hop']], ['near best        ', ['soul']], ['near best + souls', [], 25]].map(j => [n, ...j]));
+  const jobs = list.flatMap(n => [['normal            ', [...plain, 'drink']], ['normal + drinks   ', plain, 25], ['no hop            ', ['hop', 'drink']], ['near best         ', ['drink']], ['near best + drinks', [], 12]].map(j => [n, ...j]));
   const next = () => {
     const job = jobs.shift(); if (!job) return;
     const [stage, name, ban, want] = job;
     new Worker(__filename, { workerData: { check: true, stage, ban, want } })
-      .on('message', r => { console.log('stage', stage + 1, name, r ? (r.time / C.PACE).toFixed(2) + 's rem ' + (r.rem / C.PACE).toFixed(2) + 's hits ' + r.hits + ' sliced ' + r.sliced + ' souls ' + r.souls + ' boards ' + r.boards : 'UNFINISHED'); next(); });
+      .on('message', r => { console.log('stage', stage + 1, name, r ? (r.time / C.PACE).toFixed(2) + 's rem ' + (r.rem / C.PACE).toFixed(2) + 's hits ' + r.hits + ' sliced ' + r.sliced + ' smashed ' + r.smashed + ' drinks ' + r.drinks + ' boards ' + r.boards : 'UNFINISHED'); next(); });
   };
   for (let k = 0; k < 3; k++) next();   // メモリの少ないパソコンでも落ちないよう、同時に走らせるのは3本まで
 }

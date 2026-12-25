@@ -92,5 +92,12 @@
     disc(COL.white, 0, 5, 5.2);
     g.restore();
   }
-  Object.assign(RUN, { drawSoulIcon, lock, gain, gainCol, eye, trash, mapIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
+  // 「魂」のエナジードリンク。パワーアップ中に、残り時間の横に出す
+  function drinkIcon(x, y, s) {
+    g.save(); g.translate(x, y); g.scale(s, s); g.rotate(calm.matches ? 0.1 : 0.1 + Math.sin(G.clock * 9) * 0.08);
+    rr('#D5DCEC', -10, -19, 20, 38, 4); rr(COL.gold, -12, -15, 24, 30, 3); rr('#1C2C6E', -12, -12, 24, 24, 1);
+    g.fillStyle = COL.soul; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 20px "Yu Gothic","Hiragino Sans","Noto Sans JP",sans-serif`; g.fillText('魂', 0, 1);
+    g.restore();
+  }
+  Object.assign(RUN, { drinkIcon, drawSoulIcon, lock, gain, gainCol, eye, trash, mapIcon, keycap, arrow, jumpArc, jumpKey, finger, retryIcon, crown, gear, digits });
 })(window.RUN);

@@ -2,7 +2,7 @@
 (function (RUN) {
   'use strict';
   const { C, course, cell, rowOf, step } = SIM;
-  const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, lastSecs, endShow, SHOW, read } = RUN;
+  const G = RUN.G, { COL, STOP, calm, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, isPowered, lastSecs, endShow, SHOW, read } = RUN;
 
   // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
   function tumbled(was) {
@@ -119,7 +119,9 @@
       if (e === 'hit') { triggerAct('hit', 0.14); G.shake = 1; burst(10, COL.blood); }
       if (e === 'boost') { triggerAct('start', 0.13); burst(10, COL.boostGlow); }
       if (e === 'board') { triggerAct('board', 0.12); burst(12, COL.soul); burst(6, COL.bone); }
-      if (e === 'soul') { G.freezeFlash = 1; G.hops.push({ x: G.s.x, z: G.s.z, t: 0, n: 5 }); burst(14, COL.soul); burst(6, COL.white); }
+      if (e === 'drink') { triggerAct('start', 0.15); G.drinkFlash = 1; G.hops.push({ x: G.s.x, z: G.s.z, t: 0, n: 5 }); burst(16, COL.gold); burst(8, COL.white); }
+      if (e === 'smash') { G.shake = Math.max(G.shake, 0.55); burst(10, COL.bone); burst(8, COL.gold); dust(6, COL.boneShade); }
+      if (e === 'sober') dust(8, COL.boneShade);
       if (e === 'drop') G.loose = { x: G.s.x, y: Math.max(G.s.y, 0.2), z: G.s.z, vx: 11, vy: 7, a: 0, va: 9, t: 1.2 };
       if (e === 'ditch') G.loose = { x: G.s.x, y: 0, z: G.s.z, vx: G.s.vx * 0.7, vy: 0, a: 0, va: 0, t: 1 };
       if (e === 'pad') { triggerAct('pad', 0.18); burst(10, COL.padGlow); dust(5, COL.padGlow); }
@@ -135,15 +137,19 @@
     if (G.s.glide && G.tick % 5 === 0) {
       G.parts.push({ x: G.s.x - 0.3, y: G.s.y + 0.2, z: G.s.z + (Math.random() - 0.5) * 0.25, vx: G.s.vx * 0.15 - 1.5, vy: 1 + Math.random() * 2, t: 0.4, c: COL.soul });
     }
+    // パワーアップ中に体からこぼれる光
+    if (isPowered() && G.tick % 5 === 0 && !G.s.fall) {
+      G.parts.push({ x: G.s.x - 0.2, y: G.s.y + 0.3 + Math.random() * 0.7, z: G.s.z, vx: G.s.vx * 0.25 - 1, vy: 2 + Math.random() * 3, t: 0.4, c: G.tick % 10 ? COL.gold : COL.white });
+    }
     // 魂刈り帯電中の大鎌オーラ火花
-    if (G.s.reap > 0 && G.tick % 9 === 0 && !G.s.fall) {
+    if (G.s.reap > 0 && !isPowered() && G.tick % 9 === 0 && !G.s.fall) {
       G.parts.push({ x: G.s.x + 0.15, y: G.s.y + 0.65, z: G.s.z, vx: G.s.vx * 0.2 - 1, vy: 2 + Math.random() * 3, t: 0.35, c: G.tick % 18 === 0 ? COL.blood : COL.soul });
     }
     if (G.mode === 'run') {   // 残り5秒から数え、0 で魂が抜ける
       const n = lastSecs();
       if (n && n !== lastN) SND.play('tick', n);
       lastN = n;
-      if (G.s.timer >= course.limit) {
+      if (G.s.t >= course.limit) {
         fail(); SND.play('fail'); G.shake = 0.6;
         if (!G.s.fall) G.s.stun = C.STUN;
         if (G.s.board) { G.s.board = false; G.loose = { x: G.s.x, y: Math.max(G.s.y, 0.2), z: G.s.z, vx: 11, vy: 7, a: 0, va: 9, t: 1.2 }; }

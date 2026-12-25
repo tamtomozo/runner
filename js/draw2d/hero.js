@@ -1,8 +1,8 @@
-// 主人公・ゴースト・抜けた魂の姿勢選びと、首のタオルの動き。描くのは js/draw3d/hero.js
+// 主人公・ゴースト・抜けた魂の姿勢選びと、ネクタイの動き。描くのは js/draw3d/hero.js
 (function (RUN) {
   'use strict';
   const { C, isPit } = SIM;
-  const G = RUN.G, V = RUN.V, { F, calm, clamp, X, ghostAt } = RUN;
+  const G = RUN.G, V = RUN.V, { F, calm, clamp, X, ghostAt, isPowered } = RUN;
 
   // 時間切れで体から抜けた魂。揺れながら昇り、最後は小さくなって消える
   const RISE_T = 3.6;
@@ -38,23 +38,23 @@
     if (G.s.board && (pose === 'run' || pose === 'air' || pose === 'glide')) pose = 'skate';
     return { pose, ph };
   }
-  const heroOpts = dt => ({ reap: G.s.reap, swing: G.s.swing, glideT: G.s.glideT, winT: G.winT, heroAnim: true, rdt: dt / C.PACE });
+  const heroOpts = dt => ({ reap: G.s.reap, swing: G.s.swing, glideT: G.s.glideT, winT: G.winT, power: isPowered(), heroAnim: true, rdt: dt / C.PACE });
   // 着地加速タイミングの輪の大きさ（出さないときは 0）
   const hopRing = () => G.mode === 'run' && !G.s.board && !G.s.ground && !G.s.fall && G.s.vy < 0 && G.s.y > 0 && !isPit(G.s.x, G.s.z) ? 1 + G.s.y * 0.9 : 0;
 
-  // 首のタオルのなびき
-  function towel(neck, pose, dt) {
-    const n = 9, seg = (5.5 + 4 * G.vivid) * F;
-    if (!G.scarf.length) for (let i = 0; i < n; i++) G.scarf.push([neck[0] - i * seg, neck[1]]);
-    G.scarf[0] = neck;
+  // ネクタイのなびき。knot: 結び目の画面上の位置
+  function tie(knot, pose, dt) {
+    const n = 9, seg = (4.2 + 1.6 * G.vivid) * F;
+    if (!G.tie.length) for (let i = 0; i < n; i++) G.tie.push([knot[0] - i * 0.5, knot[1] + i * seg]);
+    G.tie[0] = knot;
     for (let i = 1; i < n; i++) {
-      const p = G.scarf[i], q = G.scarf[i - 1], wind = G.s.vx * 22 + (pose === 'win' ? 60 : pose === 'set' ? 32 : G.s.glide ? 28 : 14);
-      p[0] -= wind * dt;
-      p[1] += ((pose === 'win' ? 14 : 58) - G.s.vx * 5 + Math.sin(G.clock * 14 - i * 0.9) * (G.s.vx * 9 + (pose === 'win' ? 34 : 18))) * dt;
+      const p = G.tie[i], q = G.tie[i - 1], v = G.s.vx;
+      p[0] -= v * 24 * dt;
+      p[1] += (150 - v * 13 + Math.sin(G.clock * 14 - i * 0.9) * v * 8) * dt;
       const dx = p[0] - q[0], dy = p[1] - q[1], l = Math.hypot(dx, dy) || 1;
       p[0] = q[0] + dx / l * seg; p[1] = q[1] + dy / l * seg;
     }
   }
 
-  Object.assign(RUN, { ghostLook, deckTilt, heroLook, heroOpts, hopRing, towel });
+  Object.assign(RUN, { ghostLook, deckTilt, heroLook, heroOpts, hopRing, tie });
 })(window.RUN);

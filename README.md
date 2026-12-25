@@ -13,13 +13,16 @@
 | 色、寸法 | `js/game/config.js` |
 | キー、タッチ、ゲームパッド | `js/game/input.js` |
 | 出来事ごとの音と演出（火花、揺れなど） | `js/game/update.js` |
-| 主人公の姿勢 | `js/game/pose.js` |
+| 主人公の姿勢（ふだんの疲れた走り、ドリンク中の全力疾走、待っている間のため息や居眠り） | `js/game/pose.js`。3D専用の姿勢と、メガネ・カバン・ネクタイの付け方は `js/draw3d/hero.js` |
+| 主人公の顔と服 | `tools/build_stage.py` の `hero_` で始まる関数。マップの小さな絵は `js/draw2d/figure.js` と `js/game/config.js` の色 |
 | 自己ベスト、ゴースト | `js/game/record.js` |
 | 駅ごと、区間ごとの自己ベストとの差 | 計算は `js/game/state.js` の `passStation` と `segmentGains`、表示は `js/draw2d/ui.js` |
 | 制限時間 | `js/sim.js` の `STAGES` の `limit`（ステージごとの秒数） |
 | ステージを選ぶマップ、結果の札 | 絵は `js/draw2d/map.js`、選ぶ・出発する処理は `js/game/state.js` の `openMap` `pick` `depart`、次が開く場面の長さは `js/game/config.js` の `SHOW`、開いたステージの保存は `js/game/record.js` |
+| ドリンクのパワーアップ | 長さと速さは `js/sim.js` の `POWER_DUR` `POWER_RUN`、置き場所は `STAGES` の `o`、なぎ倒したハードルの飛び方は `js/draw3d/hurdles.js` の `fling`、残りの表示は `js/draw2d/ui.js` |
 | 時間切れ（魂が抜ける場面） | 倒れるところは `js/game/update.js` の `stayDown`、昇る魂の動きは `js/draw2d/hero.js` の `soulLook`、体とつなぐ尾は `js/draw3d/hero.js` の `layCord`、残り何秒から数えるかは `js/game/state.js` の `lastSecs`、大きな数字は `js/draw2d/ui.js` の `bigCount`（スタートの 3, 2, 1 と共通） |
-| 魂の立体の形と陰影 | 形は `tools/build_stage.py` の `soul`、陰影は `js/draw3d/materials.js` の `SOUL_LIGHT`（コース上の魂と、時間切れで抜ける魂に共通） |
+| ドリンクの缶の形と色 | 形は `tools/build_stage.py` の `drink`、置き方と後光は `js/draw3d/items.js`、残り時間の横に出る「魂」の缶は `js/draw2d/icons.js` の `drinkIcon` |
+| 時間切れで抜ける魂の陰影 | `js/draw3d/materials.js` の `SOUL_LIGHT` |
 | 残り時間、進み具合の線の表示 | `js/draw2d/ui.js`、オプションは `menu.js`、図記号は `icons.js` |
 | 空と月、火花、マップとメニューの小さな主人公 | `js/draw2d/` の `sky` `effects` `figure` |
 | 材質、光り方 | `js/draw3d/materials.js` |

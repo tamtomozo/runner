@@ -22,17 +22,17 @@
     HURDLE_H: 0.65, STUN: 0.55,
     GLIDE_MAX: 0.55, GLIDE_VY: -2.6, GLIDE_G: 8,   // 霊体滑空（空中ジャンプ長押し）
     REAP_DUR: 1.6, REAP_BOOST: 0.9, SWING_DUR: 0.28, // 大鎌斬り（加速床・ホップ・骨ボードで帯電）
-    SOUL_FREEZE: 2.1,   // 魂を取ったとき、残り時間が止まる長さ（ゲーム内秒 = 実時間3.0秒）
+    POWER_DUR: 5 * PACE, POWER_RUN: 16,   // ドリンクのパワーアップ: 続く長さ（実時間5秒）と、その間の最高速。ハードルもなぎ倒せる
     RESPAWN: 0.3,
   };
 
   // ---- ステージ ----
-  // .床  g減速  >加速  Hハードル  _穴  ^ジャンプ台  S骨ボード  o魂（残り時間を一時停止）
-  // 魂は合わせて8個。どのステージも、はじめの1個はやさしく、初めての人の余裕にする。残りは賭けで、取りに行くと時間を失うか、転ぶ・落ちるおそれのある所に置く
+  // .床  g減速  >加速  Hハードル  _穴  ^ジャンプ台  S骨ボード  oエナジードリンク（パワーアップ）
+  // ドリンクは合わせて8本。どのステージも、はじめの1本はやさしく、初めての人の余裕にする。残りは賭けで、取りに行くと時間を失うか、転ぶ・落ちるおそれのある所に置く
   //   ステージ1: 墓標の壁のすき間（着地してすぐ跳び直す）と、沼の奥（滑空で沼を短くする）
   //   ステージ2: 穴の中の足場（滑空で届く）と、加速床とジャンプ台の道をあきらめて渡る沼
   //   ステージ3: 骨ボードと反対側の、墓標の手前（ボードを捨てて跳ぶか、減速して寄る）
-  //   最後の魂からゴールまでは、停止の3秒を使い切れるだけ離す
+  //   取ったあとに走る先には、なぎ倒せるハードルを置く。どのステージも、上手い人でも取ったほうが少し速い（tools/check.js の near best と比べる）
   // 骨ボードはジャンプすると乗り捨てる。S から次の駅かゴールまでは、横移動だけでも抜けられるように組む
   // 各ブロックは 奥→手前 の4行。'|' は駅。limit は制限時間（実際の秒）。小技なしで転ばずに走った時間（tools/check.js の normal）より、2秒ほど長くする
   const all = s => Array(4).fill(s);
@@ -57,9 +57,9 @@
     ] },
     { limit: 31, blocks: [
     // 穴
-    ['..............', '..............', '..............', '.........o....'],
-    ['....___.....', '....___.....', '............', '............'],
-    all('....___.........'),
+    all('..............'),
+    ['....___.....', '....___.....', '............', '........o...'],
+    all('....___...H.....'),
     ['...____.....', '...____.....', '...____.....', '...gggg.....'],
     ['>>..............', '......______....', '......______....', '.._______o._____'],
     all('..___.....___......'),
@@ -70,12 +70,12 @@
     ['....______......', '..^.______......', '....______......', '....gggggggg.ggg'],
     ['>>....^...________....', '..........________....', '..ggggggggggggggggg...', 'ggggggggggggggggogg...'],
     ['>>......____....', '....^...____....', '........____....', '..gggg..gggg....'],
-    ['........', '........', '...S....', '........'],
-    ['....____............', '....____............', '.............____...', '.............____...'],
+    ['......H.', '........', '...S....', '......H.'],
+    ['....____...H........', '....____............', '.............____...', '.............____...'],
     ] },
     { limit: 25, blocks: [
     // 総合
-    ['.........o....', '..............', '..............', '..............'],
+    ['..............', '.........o....', '..............', '..............'],
     ['....H.....H.....', '..>>....gggg....', '....H.....H.....', '..gg....>>......'],
     all('...___....H......'),
     ['..gggggggggg....', '..H...H...H.....', '..gggggggggg....', '>>....gggg......'],
@@ -109,14 +109,13 @@
 
   function newState() {
     return {
-      t: 0, timer: 0,   // timer: 制限時間のうち使った時間。魂の停止中は進まない
-      freeze: 0, x: 2, y: 0, z: 1.5, vx: 0, vy: 0,
+      t: 0, x: 2, y: 0, z: 1.5, vx: 0, vy: 0,
       ground: true, air: 0, landT: 9, coy: 0, buf: 9, early: false, cut: false,
-      chain: 0, board: false, got: [], souls: [], stun: 0, fall: false, wait: 0, hit: [], station: 0, finish: 0, finishRem: 0,
+      chain: 0, board: false, got: [], drinks: [], power: 0, smashed: [], stun: 0, fall: false, wait: 0, hit: [], station: 0, finish: 0, finishRem: 0,
       glide: false, glideT: C.GLIDE_MAX, reap: 0, swing: 0, sliced: [],
     };
   }
-  const clone = s => Object.assign({}, s, { hit: s.hit.slice(), got: s.got.slice(), souls: s.souls.slice(), sliced: s.sliced.slice() });
+  const clone = s => Object.assign({}, s, { hit: s.hit.slice(), got: s.got.slice(), drinks: s.drinks.slice(), smashed: s.smashed.slice(), sliced: s.sliced.slice() });
 
   const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
@@ -127,9 +126,7 @@
   function step(s, i, ev) {
     const dt = C.DT;
     s.t += dt;
-    const frozen = s.freeze > 0;
-    if (frozen) s.freeze = Math.max(0, s.freeze - dt);
-    else s.timer += dt;
+    if (s.power > 0) { s.power = Math.max(0, s.power - dt); if (!s.power) ev.push('sober'); }
 
     if (s.wait > 0) { s.wait -= dt; return; }
 
@@ -168,7 +165,7 @@
     if (stunned) s.vx = toward(s.vx, 1.5, 12 * dt);
     else if (slow) s.vx = toward(s.vx, C.SLOW, (s.vx > C.SLOW ? C.SLOW_DECEL : C.ACCEL) * dt);
     else {
-      const top = s.board ? C.BOARD_RUN : C.RUN;
+      const top = s.power > 0 ? C.POWER_RUN : s.board ? C.BOARD_RUN : C.RUN;
       const target = dx > 0 ? top : dx < 0 ? C.BRAKE : s.board ? C.BOARD_JOG : C.JOG;
       let a = s.vx < target ? (s.board ? C.BOARD_ACCEL : C.ACCEL) : C.DECEL;
       if (s.vx > top && dx >= 0) a = s.ground ? C.OVER_GROUND : C.OVER_AIR;
@@ -236,13 +233,14 @@
     }
     s.vx = Math.min(s.vx, C.MAX);
 
-    // ハードル（墓標・茨柵）: 魂刈り帯電中なら大鎌で斬り伏せて加速
+    // ハードル（墓標・茨柵）: パワーアップ中は触れるだけでなぎ倒す。魂刈り帯電中なら大鎌で斬り伏せて加速
     const col = Math.floor(s.x);
     if (tile === 'H' && s.y < C.HURDLE_H) {
       const id = col * 4 + rowOf(s.z);
       const off = s.x - col - 0.5;
-      if (!s.hit.includes(id) && !s.sliced.includes(id)) {
-        if (s.reap > 0 && !stunned && off > -0.46 && off < 0.35) {
+      if (!s.hit.includes(id) && !s.sliced.includes(id) && !s.smashed.includes(id)) {
+        if (s.power > 0 && !stunned) { s.smashed.push(id); s.vx = Math.min(C.MAX, s.vx + C.REAP_BOOST); ev.push('smash'); }
+        else if (s.reap > 0 && !stunned && off > -0.46 && off < 0.35) {
           s.sliced.push(id); s.reap = 0; s.swing = C.SWING_DUR;
           s.vx = Math.min(C.MAX, Math.max(s.vx + C.REAP_BOOST, C.RUN + 1.5));
           ev.push('reap');
@@ -259,17 +257,17 @@
       if (!s.got.includes(id)) { s.got.push(id); s.board = true; s.reap = C.REAP_DUR; s.buf = 9; ev.push('board'); }
     }
 
-    // 魂: 取ると残り時間が一時停止する
+    // ドリンク: 取るとパワーアップする。続けて取ると、残りは満タンに戻る
     if (tile === 'o' && s.y < 1.5 && !stunned) {
       const id = col * 4 + rowOf(s.z);
-      if (!s.souls.includes(id)) { s.souls.push(id); s.freeze += C.SOUL_FREEZE; ev.push('soul'); }
+      if (!s.drinks.includes(id)) { s.drinks.push(id); s.power = C.POWER_DUR; ev.push('drink'); }
     }
 
     if (s.station < course.stations.length && s.x >= course.stations[s.station]) { s.station++; ev.push('station'); }
     if (!s.finish && s.x >= course.length) {
       const over = (s.x - course.length) / Math.max(s.vx, 1);
       s.finish = s.t - over;
-      s.finishRem = course.limit - (frozen ? s.timer : Math.max(0, s.timer - over));
+      s.finishRem = course.limit - s.finish;
       ev.push('goal');
     }
   }
