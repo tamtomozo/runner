@@ -8,7 +8,7 @@
 
 | 直したいもの | ファイル |
 |---|---|
-| ステージの配置と数（`STAGES`）、速さ、ジャンプなどの物理 | `js/sim.js` |
+| ステージの配置と数（`STAGES`。前から3つずつが1エリア）、速さ、ジャンプなどの物理 | `js/sim.js` |
 | 効果音、BGM | `js/audio.js` |
 | 色、寸法 | `js/game/config.js` |
 | キー、タッチ、ゲームパッド | `js/game/input.js` |
@@ -20,7 +20,7 @@
 | 自己ベスト、ゴースト | `js/game/record.js` |
 | 駅ごと、区間ごとの自己ベストとの差 | 計算は `js/game/state.js` の `passStation` と `segmentGains`、表示は `js/draw2d/ui.js` |
 | 制限時間 | `js/sim.js` の `STAGES` の `limit`（ステージごとの秒数） |
-| ステージを選ぶマップ、時間切れの札 | 絵は `js/draw2d/map.js`、選ぶ・出発する処理は `js/game/state.js` の `openMap` `pick` `depart`、次が開く場面の長さは `js/game/config.js` の `SHOW`、ゴールしてからマップへ移るまでの長さは `WIN_SHOW`、開いたステージの保存は `js/game/record.js` |
+| ステージを選ぶマップ、時間切れの札 | 絵は `js/draw2d/map.js`（島の位置は `WIDE` `TALL`、エリアごとの色は `TONES`、エリアを移る矢印は `areaBox` `drawAreas`）。`STAGES` に足せば、エリアもマップに増える。選ぶ・出発する処理は `js/game/state.js` の `openMap` `pick` `depart`、次が開く場面の長さは `js/game/config.js` の `SHOW`、ゴールしてからマップへ移るまでの長さは `WIN_SHOW`、開いたステージの保存は `js/game/record.js` |
 | 導入（オフィスで居眠り → 題名 → 目を開けると地獄） | 絵と題名は `js/draw2d/intro.js`、場面の長さは `js/game/config.js` の `INTRO`、進める処理は `js/game/state.js` の `openIntro` `nextIntro`。オフィスは初回だけで、見たかどうかの保存は `js/game/record.js` の `sawIntro` |
 | ドリンクのパワーアップ | 長さと速さは `js/sim.js` の `POWER_DUR` `POWER_RUN`、置き場所は `STAGES` の `o`、なぎ倒したハードルの飛び方は `js/draw3d/hurdles.js` の `fling`、残りの表示は `js/draw2d/ui.js` |
 | 時間切れ（魂が抜ける場面） | 倒れるところは `js/game/update.js` の `stayDown`、昇る魂の動きは `js/draw2d/hero.js` の `soulLook`、体とつなぐ尾は `js/draw3d/hero.js` の `layCord`、残り何秒から数えるかは `js/game/state.js` の `lastSecs`、大きな数字は `js/draw2d/ui.js` の `bigCount`（スタートの 3, 2, 1 と共通） |
@@ -45,6 +45,6 @@
 
 ## 確認
 
-`node tools/check.js` … ステージごとに、完走できるか、そのタイムと残り時間を確認する（約40秒）。配置や物理を変えたら実行する。`node tools/check.js 2` なら走りの計測はステージ2だけ
+`node tools/check.js` … ステージごとに、完走できるか、そのタイムと残り時間を確認する（全6ステージで約3分）。配置や物理を変えたら実行する。`node tools/check.js 2` なら走りの計測はステージ2だけ
 
 `vendor/three.js` を作り直す手順は `tools/three-entry.js` に書いてある

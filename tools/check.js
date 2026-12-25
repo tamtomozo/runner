@@ -35,7 +35,7 @@ function beam(width, ban = [], want = 0) {   // ban: 起こしてはいけない
       if (bad) continue;
       const nn = { s, j: a.j, p: node, a };
       if (s.finish) { if (!best || s.finish < best.s.finish) best = nn; continue; }
-      const key = [Math.round(s.x * 4), Math.round(s.z * 2), Math.round(s.y * 3), Math.round(s.vx), s.vy > 0, a.j, s.board, want ? s.drinks.join('/') : '', Math.ceil(s.power * 2)].join();
+      const key = [Math.round(s.x * 4), Math.round(s.z * 4), Math.round(s.y * 3), Math.round(s.vx), s.vy > 0, a.j, s.board, want ? s.drinks.join('/') : '', Math.ceil(s.power * 2)].join();
       const o = next.get(key);
       if (!o || o.s.x < s.x) next.set(key, nn);
     } }
@@ -54,7 +54,7 @@ module.exports = { beam, HOLD };
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 if (!isMainThread && workerData && workerData.check) {
   S.setStage(workerData.stage);
-  const r = beam(150, workerData.ban, workerData.want);
+  const r = beam(workerData.ban.includes('fall') ? 400 : 150, workerData.ban, workerData.want);
   parentPort.postMessage(r && { time: r.time, rem: r.rem, hits: r.hits, sliced: r.sliced, smashed: r.smashed, drinks: r.drinks, boards: r.boards });
 } else if (require.main === module) {
   const only = process.argv[2] && +process.argv[2] - 1, list = stages.map((q, n) => n).filter(n => only === undefined || n === only);

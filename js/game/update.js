@@ -1,7 +1,7 @@
 // 1ステップ進める。物理（sim.js）の結果から音と演出を出す
 (function (RUN) {
   'use strict';
-  const { C, course, cell, rowOf, step } = SIM;
+  const { C, course, cell, rowOf, areaOf, step } = SIM;
   const G = RUN.G, { COL, STOP, calm, clamp, COUNT_STEP, triggerAct, dust, raceT, finish, fail, passStation, burst, isPowered, toMiddle, lastSecs, endShow, openMap, SHOW, INTRO, WIN_SHOW, nextIntro, in3d, read } = RUN;
 
   // 転倒中の区切り: 背中が地面に着いた瞬間と、起き上がって走り出す瞬間
@@ -30,11 +30,14 @@
     const m = G.map, dt = C.DT / C.PACE, was = m.show;
     if (was !== null) {
       m.show += dt;
+      const q = calm.matches ? 1 : clamp(m.show / SHOW.BRIDGE, 0, 1);   // 次のエリアが開くときは、伸びる橋を追って映す所を移す
+      m.cam = areaOf(G.stage) + (areaOf(G.fresh) - areaOf(G.stage)) * q * q * (3 - 2 * q);
       if (was < SHOW.LOCK && m.show >= SHOW.LOCK) SND.play('station');
       if (m.show >= SHOW.END) endShow();
       return;
     }
     const d = G.stage - m.pos; m.pos += Math.sign(d) * Math.min(Math.abs(d), dt * Math.max(1.3, Math.abs(d) * 2));
+    const e = areaOf(G.stage) - m.cam; m.cam = calm.matches || Math.abs(e) < 0.002 ? areaOf(G.stage) : m.cam + e * (1 - Math.exp(-dt * 6));
   }
 
   const left = () => course.length + STOP - G.s.x;   // ゴール後に止まる所までの残り

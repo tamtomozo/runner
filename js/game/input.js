@@ -9,8 +9,9 @@
   const MAP = {
     ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd',
     KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd', Space: 'j', KeyZ: 'j', KeyJ: 'j', Enter: 'j',
-    KeyR: 'R', Backspace: 'R', KeyO: 'O', Escape: 'X', Digit1: '1', Digit2: '2', Digit3: '3', Numpad1: '1', Numpad2: '2', Numpad3: '3',
+    KeyR: 'R', Backspace: 'R', KeyO: 'O', Escape: 'X',
   };
+  for (let n = 1; n <= 9; n++) MAP['Digit' + n] = MAP['Numpad' + n] = String(n);   // マップで、その番号のステージを選ぶ
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM') { if (!e.repeat) SND.toggle(); return; }
@@ -48,6 +49,8 @@
       if (G.map.show !== null) return RUN.endShow();
       const who = [...Array(CAST).keys()].find(n => on(RUN.castBox(n)));
       if (who !== undefined) return change(who);
+      const way = [-1, 1].find(d => on(RUN.areaBox(d)));   // 隣のエリアへ
+      if (way) return choose(RUN.nextDoor(way));
       return n < 0 ? undefined : n === G.stage ? down('j') : choose(n);
     }
     if (G.mode === 'fail' && settled()) {
